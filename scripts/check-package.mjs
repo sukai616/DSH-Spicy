@@ -22,6 +22,10 @@ for (const file of [
   "backend/score_image.py",
   "AGENTS.md",
   "locale/en.json", "locale/zh.json",
+  "video/index.js", "video/worker.py", "video/workflows/H3-Reference-Quality.json",
+  "film/index.js", "film/bridge.py", "film/characters.py", "film/video_pipeline/qa.py",
+  "film/requirements.txt", "film/upstream_h3studio/LICENSE", "scripts/check-h3-models.py",
+  "skills/h3-video/SKILL.md", "skills/h3-long-film/SKILL.md",
   "skills/studio-creation/SKILL.md", "skills/studio-model-setup/SKILL.md",
   "backend/server.py",
   "backend/normalize_image.py",
@@ -67,7 +71,7 @@ for (const path of paths) {
 }
 assert.equal(
   pkg.repository.url,
-  "git+https://github.com/sukai616/DSH-Spicy.git",
+  "git+https://github.com/kingcharleslzy-ai/DSH-Spicy.git",
 );
 assert(
   !pkg.dependencies?.["dsh-image-gen"],

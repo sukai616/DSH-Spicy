@@ -12,8 +12,6 @@ export interface CreationDraft {
   negativePrompt: string;
   guidance: number;
   scheduler: "linear" | "flow_match_euler_discrete" | "seedvr2_euler";
-  /** 文本编码器档位；auto 跟随环境变量，full/small 按任务强制。换档要重载模型。 */
-  textEncoder: "auto" | "full" | "small";
   missingResources?: Record<string, string>;
   size: string;
   steps: number;
@@ -41,9 +39,8 @@ export const draftDefaults: CreationDraft = {
   negativePrompt: "",
   guidance: 1,
   scheduler: "linear",
-  textEncoder: "auto",
   size: "1536x2048",
-  steps: 32,
+  steps: 8,
   seed: "",
   sourceId: "",
   sourceName: "",
@@ -176,7 +173,6 @@ export function generationPayload(
     height,
     steps: draft.steps,
     seed,
-    text_encoder: draft.textEncoder,
     ...(!remote
       ? {
           negative_prompt: draft.negativePrompt.trim() || null,

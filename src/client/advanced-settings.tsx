@@ -123,10 +123,6 @@ export function AdvancedSettings({
   current.current = draft;
   const [error, setError] = useState("");
   const disabled = remote || !ready;
-  // 挂着 8 步加速 LoRA 时，CFG 与负向词都会让任务失败（cfg1 蒸馏）。只在那种时候提示。
-  const accelerated = draft.loras.some(
-    (l) => l.enabled !== false && /turbo8/i.test(l.name || l.path),
-  );
   const [catalog, setCatalog] = useState<ResourceCatalog>({
     items: [],
     warnings: [],
@@ -589,31 +585,30 @@ export function AdvancedSettings({
           <h3>文本控制与采样</h3>
           <label>
             <span className="q2-field-title">负向提示词
-              <ParameterHelp name="负向提示词" text={accelerated
-                ? "当前挂着 8 步加速 LoRA，它按 cfg1 蒸馏训练：负向词会让任务直接失败（runs without CFG），请留空；要排除某个元素就写进正面描述。"
-                : "描述希望避免的内容。负向词非空且 CFG 大于 1 才启用负向分支；填写负向词但 CFG 为 1 时插件会自动提升到 2.5。"} />
+              <ParameterHelp name="负向提示词" text={remote
+                ? "描述希望避免的内容。远程质量档中，负向词非空且 CFG 大于 1 才启用负向分支；填写负向词但 CFG 为 1 时插件会自动提升到 2.5。"
+                : "本机 Turbo 权重不走 CFG，任何负向词都会让生成直接失败（runs without CFG）。要避免某个元素，请改写成正面描述，例如把「不要太紧」写成「宽松、面料不贴腿」。"} />
             </span>
             <textarea
               aria-label="负向提示词"
               rows={3}
               maxLength={8000}
-              placeholder={accelerated
-                ? "当前 LoRA 组合不支持负向词，请留空"
-                : "描述希望避免的内容，留空时不启用负向词"}
-              value={draft.negativePrompt}
+              disabled={!remote}
+              placeholder={remote
+                ? "描述希望避免的内容，留空时不启用负向词"
+                : "本机 Turbo 不支持负向词；请把要避免的内容改写成正面描述"}
+              value={remote ? draft.negativePrompt : ""}
               onChange={(e) => update({ negativePrompt: e.target.value })}
             />
           </label>
           <div className="q2-advanced-fields">
             <label>
               <span className="q2-field-title">CFG 引导强度
-                <ParameterHelp name="CFG 引导强度" text={draft.controlEnabled || draft.maskEnabled
-                  ? "当前使用结构控制或蒙版：CFG 大于 1 时会启用无条件分支，负向词可以为空。它控制引导强度，不是通用画质旋钮。填写负向词且 CFG 为 1 时会自动使用 2.5。"
-                  : remote
-                    ? "远程质量档的普通文生图中，只有负向词非空且 CFG 大于 1 时才生效；没有负向词时会忽略这个值。它不是通用画质旋钮。"
-                    : accelerated
-                      ? "当前挂着 8 步加速 LoRA，CFG 必须保持 1；该组合按 cfg1 蒸馏训练，开 CFG 不会更好。要更强的引导请摘掉它再走 32–40 步。"
-                      : "基础权重下 CFG 真实生效，常用 3.5–4.0。它不是通用画质旋钮，配合负向词使用才有意义。"} />
+                <ParameterHelp name="CFG 引导强度" text={!remote
+                  ? "本机 Turbo 权重不走 CFG，此项固定为 1 且不可修改。需要强化某个元素请写进正面描述。"
+                  : draft.controlEnabled || draft.maskEnabled
+                    ? "当前使用结构控制或蒙版：CFG 大于 1 时会启用无条件分支，负向词可以为空。它控制引导强度，不是通用画质旋钮。填写负向词且 CFG 为 1 时会自动使用 2.5。"
+                    : "远程质量档的普通文生图中，只有负向词非空且 CFG 大于 1 时才生效；没有负向词时会忽略这个值。它不是通用画质旋钮。"} />
                 {draft.negativePrompt.trim() && draft.guidance <= 1 && <small>实际 2.5（自动）</small>}
               </span>
               <input
@@ -622,6 +617,7 @@ export function AdvancedSettings({
                 min="1"
                 max="10"
                 step=".1"
+                disabled={!remote}
                 value={draft.guidance}
                 onChange={(e) => update({ guidance: Number(e.target.value) })}
               />

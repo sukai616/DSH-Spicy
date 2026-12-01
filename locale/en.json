@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Image Studio",
-    "description": "Local Apple Silicon image studio: base weights with an 8-step turbo8 fast path, measured presets, LoRA styles and a day-grouped gallery",
+    "description": "Local Apple Silicon image studio: 8-step Turbo, measured presets, LoRA styles and a day-grouped gallery",
     "detail": "README.en.md"
   }
 }

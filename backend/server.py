@@ -63,7 +63,7 @@ def validate(data):
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 16000: raise ValueError('提示词需为1–16000个字符')
     width, height = data.get('width', 1024), data.get('height', 1024)
     if any(type(v) is not int or not 256 <= v <= 4096 or v % 16 for v in [width, height]): raise ValueError('尺寸应为256–4096之间的16倍数')
-    steps, seed = data.get('steps', 32), data.get('seed')
+    steps, seed = data.get('steps', 8), data.get('seed')
     if type(steps) is not int or not 1 <= steps <= 60: raise ValueError('步数应为1–60')
     if seed is not None and (type(seed) is not int or not 0 <= seed < 2**32): raise ValueError('种子应为0–4294967295')
 
@@ -90,14 +90,8 @@ def validate(data):
     if scheduler not in ('linear', 'flow_match_euler_discrete', 'seedvr2_euler'):
         raise ValueError('调度器仅支持 linear / flow_match_euler_discrete / seedvr2_euler')
 
-    # 文本编码器档位：auto 跟随 QWEN_SMALL_TEXT_ENCODER，full/small 按任务强制。
-    # 换档要重载模型，所以同一个 key 内的连续任务才复用引擎。
-    text_encoder = data.get('text_encoder', 'auto')
-    if text_encoder not in ('auto', 'full', 'small'):
-        raise ValueError('文本编码器仅支持 auto / full / small')
-
     params = dict(prompt=prompt.strip(), width=width, height=height, steps=steps, seed=seed,
-                  negative_prompt=negative, guidance=guidance, scheduler=scheduler, text_encoder=text_encoder)
+                  negative_prompt=negative, guidance=guidance, scheduler=scheduler)
     if guidance_auto_raised: params['guidance_auto_raised'] = True
     mode = data.get('reference_mode', 'variation')
     if mode not in ('variation', 'edit'): raise ValueError('参考图模式无效')
@@ -324,18 +318,11 @@ QWEN = None
 ENGINE_KEY = None
 QUEUE = None
 
-def text_encoder_mode(job):
-    """这台机器要加载哪一档文本编码器。edit 必须有视觉编码器，永远 full。"""
-    if job.get('reference_mode') == 'edit': return 'full'
-    mode = job.get('text_encoder', 'auto')
-    if mode in ('full', 'small'): return mode
-    return 'small' if os.environ.get('QWEN_SMALL_TEXT_ENCODER', '0') != '0' else 'full'
-
 def engine_key(job):
     paths = job.get('lora_paths', [])
     stamps = [(p, Path(p).stat().st_size, Path(p).stat().st_mtime_ns) for p in paths]
     variant = 'control' if job.get('controlnet_image_id') or job.get('mask_image_id') else job.get('reference_mode', 'variation')
-    return (variant, tuple(stamps), tuple(job.get('lora_scales', [])), text_encoder_mode(job))
+    return (variant, tuple(stamps), tuple(job.get('lora_scales', [])))
 
 def load_engine(job):
     from mflux.models.common.resolution.config_resolution import ConfigResolution
@@ -345,37 +332,25 @@ def load_engine(job):
     _quantize = os.environ.get('QWEN_QUANTIZE', '8')
     if _quantize and _quantize != '0':
         kwargs['quantize'] = int(_quantize)
-    # 24GB 统一内存的省钱默认（都可用环境变量关掉）：
-    # small_text_encoder 不加载 16GB 文本编码器，省约 5GB；edit 要视觉编码器，不能开。
-    # bake_lora 默认关：合并 LoRA 会把整份 transformer 再复制一遍，是启动卡顿的主因。
-    is_edit = job.get('reference_mode') == 'edit'
-    kwargs['small_text_encoder'] = text_encoder_mode(job) == 'small'
-    kwargs['bake_lora'] = os.environ.get('QWEN_BAKE_LORA', '0') == '1'
     if job.get('lora_paths'):
         kwargs.update(lora_paths=job['lora_paths'], lora_scales=job['lora_scales'])
-    # 默认基础权重（Qwen-Image-2.1，原生 40 步 + CFG，无固定 sigma 表）。
-    # 8 步快档靠挂 turbo8 蒸馏 LoRA 实现，不走 family 切换。
-    family = os.environ.get('QWEN_MODEL_FAMILY', 'qwen-image-2.1')
+    # QWEN_MODEL_FAMILY=qwen-image-2.1 切回基础权重；默认 Turbo 蒸馏权重（8 步、省显存）
+    family = os.environ.get('QWEN_MODEL_FAMILY', 'qwen-image-2.1-turbo')
     config = ConfigResolution.resolve_restricted(family, family, model_path=str(model), base_model=family)
-    if is_edit:
+    if job.get('reference_mode') == 'edit':
         from mflux.models.qwen21.variants.edit.qwen_image_21_edit import QwenImage21Edit
         return QwenImage21Edit(model_config=config, **kwargs)
     if job.get('controlnet_image_id') or job.get('mask_image_id'):
         from mflux.models.qwen21.variants.controlnet.qwen_image_21_controlnet import QwenImage21Controlnet
         control = ConfigResolution.resolve_restricted(None, 'qwen-image-2.1-controlnet-union', model_path=str(model))
-        # This variant predates small_text_encoder and does not accept it.
-        kwargs.pop('small_text_encoder', None)
         # A complete local Union checkpoint is required. No download is initiated.
         return QwenImage21Controlnet(model_config=control, **kwargs)
     from mflux.models.qwen21.variants.txt2img.qwen_image_21 import QwenImage21
     return QwenImage21(model_config=config, **kwargs)
 
 def generation_args(job, folder):
-    # 基础权重下文生图需要真实 CFG（默认 3.5）；edit 官方建议 guidance=1。
-    # 挂 turbo8 LoRA 时必须显式传 steps=8、guidance=1。
-    is_edit = job.get('reference_mode') == 'edit'
     args = dict(prompt=job['prompt'], seed=job['seed'], width=job['width'], height=job['height'],
-                num_inference_steps=job['steps'], guidance=job.get('guidance', 1.0 if is_edit else 3.5), negative_prompt=job.get('negative_prompt'))
+                num_inference_steps=job['steps'], guidance=job.get('guidance', 1.0), negative_prompt=job.get('negative_prompt'))
     controlled = job.get('controlnet_image_id') or job.get('mask_image_id')
     if job.get('reference_mode') == 'edit':
         # Exact prefix reuse only. No step skipping, prompt rewriting or hidden retries.
@@ -442,12 +417,6 @@ def generate(job, output, progress, cancel):
 
 def main():
     global QUEUE
-    # MLX 的缓冲池默认会一路涨，24GB 机器上足以把系统压进 swap、整机卡住。
-    try:
-        import mlx.core as mx
-        mx.set_cache_limit(int(float(os.environ.get('QWEN_MLX_CACHE_GB', '4')) * 1024**3))
-    except Exception:
-        pass
     state = ROOT/'state'; state.mkdir(exist_ok=True)
     key = state/'api-key'
     if not key.exists():

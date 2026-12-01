@@ -33,14 +33,14 @@ import { groupByDay } from "./gallery-timeline.js";
 import { STYLE } from "./style.js";
 const DRAFT = "qwen-studio-draft-v1",
   RECEIPT = "qwen-studio-submission-v1";
-/** 草稿结构版本。v1 时代步数被 UI 强制锁在 8，换底模后该值必须丢弃、重取默认。 */
-const DRAFT_VERSION = 2;
 type Draft = import("./creation-draft.js").CreationDraft;
 import {
   draftDefaults as defaults,
   generationPayload,
   reuseDraft,
 } from "./creation-draft.js";
+/** Turbo 蒸馏权重的设计采样点；本机只有 Turbo，步数不可调。 */
+const TURBO_STEPS = 8;
 /** 图库筛选项：option 和「当前值」标签共用同一份定义，避免两处文案走样。 */
 const GALLERY_FILTERS: ReadonlyArray<{
   value: string;
@@ -56,13 +56,10 @@ const GALLERY_FILTERS: ReadonlyArray<{
 ];
 function readDraft(): Draft {
   try {
-    const raw: Record<string, unknown> = JSON.parse(localStorage.getItem(DRAFT) ?? "{}");
-    // 旧草稿里的 steps 是 UI 锁死 8 时写进去的，留着会顶掉新默认 32。
-    if (raw.draft_version !== DRAFT_VERSION) {
-      delete raw.steps;
-      raw.draft_version = DRAFT_VERSION;
-    }
-    return { ...defaults, ...(raw as Partial<Draft>) };
+    const merged = { ...defaults, ...JSON.parse(localStorage.getItem(DRAFT) ?? "{}") };
+    // 旧草稿存的是 base 模型的 30/40 步，放着只会让画面变脏。
+    if (merged.steps !== TURBO_STEPS) merged.steps = TURBO_STEPS;
+    return merged;
   } catch {
     return defaults;
   }
@@ -96,10 +93,6 @@ export function Studio() {
   const enabledLoraCount = draft.loras.filter(
     (l) => l.enabled !== false,
   ).length;
-  // 挂着 8 步加速 LoRA 时按它的 cfg1 设计工况提示；没挂就只讲基础权重。
-  const accelerated = draft.loras.some(
-    (l) => l.enabled !== false && /turbo8/i.test(l.name || l.path),
-  );
   const setView = (value: string) => {
     if (value === "gallery") {
       setFilter(defaultGallery(privacy));
@@ -223,10 +216,7 @@ export function Studio() {
       if (Object.prototype.hasOwnProperty.call(patch, "additionalSourceIds"))
         delete missingResources.sourceExtra;
       const value = { ...old, missingResources, ...patch };
-      localStorage.setItem(
-        DRAFT,
-        JSON.stringify({ ...value, draft_version: DRAFT_VERSION }),
-      );
+      localStorage.setItem(DRAFT, JSON.stringify(value));
       return value;
     });
   useEffect(() => {
@@ -706,9 +696,7 @@ export function Studio() {
                           text={
                             snapshot?.mode === "remote"
                               ? STEPS_HELP
-                              : accelerated
-                                ? "8 步是当前加速 LoRA 的设计工况，调高只会放大量化噪声。要更高质量请先摘掉它，再走 32–40 步。"
-                                : "本机走基础权重，步数真实生效：默认 32 步，20–40 都在有效区间。"
+                              : "本机 Turbo 蒸馏权重的设计采样点为 8 步。调高不会增加真实细节，只会放大量化噪声，让皮肤出现发霉感；需要更多细节请用 LoRA 或提高分辨率。"
                           }
                         />
                       </span>
@@ -717,6 +705,7 @@ export function Studio() {
                         type="number"
                         min="1"
                         max="60"
+                        readOnly={snapshot?.mode !== "remote"}
                         value={draft.steps}
                         onChange={(e) =>
                           update({ steps: Number(e.target.value) })
@@ -736,31 +725,6 @@ export function Studio() {
                         onChange={(e) => update({ seed: e.target.value })}
                       />
                     </label>
-                    {snapshot?.mode !== "remote" && (
-                      <label>
-                        <span className="q2-field-title">
-                          文本编码器
-                          <ParameterHelp
-                            name="文本编码器"
-                            text="质量档加载完整 Qwen3-VL-8B：中文 prompt、画面里的文字数字、定稿都必须用它。快速档换 0.8B，每张约省 30 秒，但细节明显变少且只对英文可靠。换档会重载模型，同一批任务请用同一档。"
-                          />
-                        </span>
-                        <select
-                          aria-label="文本编码器"
-                          value={draft.textEncoder}
-                          onChange={(e) =>
-                            update({
-                              textEncoder: e.target
-                                .value as Draft["textEncoder"],
-                            })
-                          }
-                        >
-                          <option value="auto">自动（跟随设置）</option>
-                          <option value="full">质量 · 完整 8B</option>
-                          <option value="small">快速 · 0.8B</option>
-                        </select>
-                      </label>
-                    )}
                   </div>
                 </section>
               </div>

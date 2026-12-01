@@ -101,7 +101,7 @@ class Tests(unittest.TestCase):
         fake=types.ModuleType('mflux.models.qwen21.variants.edit.qwen_image_21_edit')
         calls=[]
         fake.QwenImage21Edit=lambda **kwargs: calls.append(kwargs) or 'edit-engine'
-        config=types.ModuleType('mflux.models.common.resolution.config_resolution');config.ConfigResolution=types.SimpleNamespace(resolve_restricted=lambda *a,**k: types.SimpleNamespace())
+        config=types.ModuleType('mflux.models.common.resolution.config_resolution');config.ConfigResolution=object()
         with patch.dict(sys.modules,{fake.__name__:fake,config.__name__:config}):
             self.assertEqual(w.load_engine(params),'edit-engine')
         self.assertEqual(len(calls),1)
