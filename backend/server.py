@@ -332,13 +332,19 @@ def load_engine(job):
     _quantize = os.environ.get('QWEN_QUANTIZE', '8')
     if _quantize and _quantize != '0':
         kwargs['quantize'] = int(_quantize)
+    # 24GB 统一内存的省钱默认（都可用环境变量关掉）：
+    # small_text_encoder 不加载 16GB 文本编码器，省约 5GB；edit 要视觉编码器，不能开。
+    # bake_lora 默认关：合并 LoRA 会把整份 transformer 再复制一遍，是启动卡顿的主因。
+    is_edit = job.get('reference_mode') == 'edit'
+    kwargs['small_text_encoder'] = (os.environ.get('QWEN_SMALL_TEXT_ENCODER', '1') != '0') and not is_edit
+    kwargs['bake_lora'] = os.environ.get('QWEN_BAKE_LORA', '0') == '1'
     if job.get('lora_paths'):
         kwargs.update(lora_paths=job['lora_paths'], lora_scales=job['lora_scales'])
     # 默认基础权重（Qwen-Image-2.1，原生 40 步 + CFG，无固定 sigma 表）。
     # 8 步快档靠挂 turbo8 蒸馏 LoRA 实现，不走 family 切换。
     family = os.environ.get('QWEN_MODEL_FAMILY', 'qwen-image-2.1')
     config = ConfigResolution.resolve_restricted(family, family, model_path=str(model), base_model=family)
-    if job.get('reference_mode') == 'edit':
+    if is_edit:
         from mflux.models.qwen21.variants.edit.qwen_image_21_edit import QwenImage21Edit
         return QwenImage21Edit(model_config=config, **kwargs)
     if job.get('controlnet_image_id') or job.get('mask_image_id'):
@@ -421,6 +427,12 @@ def generate(job, output, progress, cancel):
 
 def main():
     global QUEUE
+    # MLX 的缓冲池默认会一路涨，24GB 机器上足以把系统压进 swap、整机卡住。
+    try:
+        import mlx.core as mx
+        mx.set_cache_limit(int(float(os.environ.get('QWEN_MLX_CACHE_GB', '4')) * 1024**3))
+    except Exception:
+        pass
     state = ROOT/'state'; state.mkdir(exist_ok=True)
     key = state/'api-key'
     if not key.exists():
