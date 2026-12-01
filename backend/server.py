@@ -336,7 +336,7 @@ def load_engine(job):
     # small_text_encoder 不加载 16GB 文本编码器，省约 5GB；edit 要视觉编码器，不能开。
     # bake_lora 默认关：合并 LoRA 会把整份 transformer 再复制一遍，是启动卡顿的主因。
     is_edit = job.get('reference_mode') == 'edit'
-    kwargs['small_text_encoder'] = (os.environ.get('QWEN_SMALL_TEXT_ENCODER', '1') != '0') and not is_edit
+    kwargs['small_text_encoder'] = (os.environ.get('QWEN_SMALL_TEXT_ENCODER', '0') != '0') and not is_edit
     kwargs['bake_lora'] = os.environ.get('QWEN_BAKE_LORA', '0') == '1'
     if job.get('lora_paths'):
         kwargs.update(lora_paths=job['lora_paths'], lora_scales=job['lora_scales'])
