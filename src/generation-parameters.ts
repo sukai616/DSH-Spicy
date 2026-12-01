@@ -19,6 +19,10 @@ export const generationParameters = {
           type: "integer",
           description: "Sampling steps1–60, default8.",
         },
+        text_encoder: {
+          type: "string",
+          description: "Local text-encoder tier. auto follows the worker setting; full loads the complete Qwen3-VL-8B encoder (needed for Chinese prompts, rendered text and final renders); small loads a 0.8B substitute that runs ~30s faster per image at 8 steps but loses detail, and is English-only per mflux. Switching tiers reloads the model, so keep one tier per batch. Edit always uses full.",
+        },
         seed: {
           type: "integer",
           description: "Optional reproducible seed0–4294967295.",

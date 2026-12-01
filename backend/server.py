@@ -90,8 +90,14 @@ def validate(data):
     if scheduler not in ('linear', 'flow_match_euler_discrete', 'seedvr2_euler'):
         raise ValueError('调度器仅支持 linear / flow_match_euler_discrete / seedvr2_euler')
 
+    # 文本编码器档位：auto 跟随 QWEN_SMALL_TEXT_ENCODER，full/small 按任务强制。
+    # 换档要重载模型，所以同一个 key 内的连续任务才复用引擎。
+    text_encoder = data.get('text_encoder', 'auto')
+    if text_encoder not in ('auto', 'full', 'small'):
+        raise ValueError('文本编码器仅支持 auto / full / small')
+
     params = dict(prompt=prompt.strip(), width=width, height=height, steps=steps, seed=seed,
-                  negative_prompt=negative, guidance=guidance, scheduler=scheduler)
+                  negative_prompt=negative, guidance=guidance, scheduler=scheduler, text_encoder=text_encoder)
     if guidance_auto_raised: params['guidance_auto_raised'] = True
     mode = data.get('reference_mode', 'variation')
     if mode not in ('variation', 'edit'): raise ValueError('参考图模式无效')
@@ -318,11 +324,18 @@ QWEN = None
 ENGINE_KEY = None
 QUEUE = None
 
+def text_encoder_mode(job):
+    """这台机器要加载哪一档文本编码器。edit 必须有视觉编码器，永远 full。"""
+    if job.get('reference_mode') == 'edit': return 'full'
+    mode = job.get('text_encoder', 'auto')
+    if mode in ('full', 'small'): return mode
+    return 'small' if os.environ.get('QWEN_SMALL_TEXT_ENCODER', '0') != '0' else 'full'
+
 def engine_key(job):
     paths = job.get('lora_paths', [])
     stamps = [(p, Path(p).stat().st_size, Path(p).stat().st_mtime_ns) for p in paths]
     variant = 'control' if job.get('controlnet_image_id') or job.get('mask_image_id') else job.get('reference_mode', 'variation')
-    return (variant, tuple(stamps), tuple(job.get('lora_scales', [])))
+    return (variant, tuple(stamps), tuple(job.get('lora_scales', [])), text_encoder_mode(job))
 
 def load_engine(job):
     from mflux.models.common.resolution.config_resolution import ConfigResolution
@@ -336,7 +349,7 @@ def load_engine(job):
     # small_text_encoder 不加载 16GB 文本编码器，省约 5GB；edit 要视觉编码器，不能开。
     # bake_lora 默认关：合并 LoRA 会把整份 transformer 再复制一遍，是启动卡顿的主因。
     is_edit = job.get('reference_mode') == 'edit'
-    kwargs['small_text_encoder'] = (os.environ.get('QWEN_SMALL_TEXT_ENCODER', '0') != '0') and not is_edit
+    kwargs['small_text_encoder'] = text_encoder_mode(job) == 'small'
     kwargs['bake_lora'] = os.environ.get('QWEN_BAKE_LORA', '0') == '1'
     if job.get('lora_paths'):
         kwargs.update(lora_paths=job['lora_paths'], lora_scales=job['lora_scales'])

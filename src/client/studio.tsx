@@ -736,6 +736,31 @@ export function Studio() {
                         onChange={(e) => update({ seed: e.target.value })}
                       />
                     </label>
+                    {snapshot?.mode !== "remote" && (
+                      <label>
+                        <span className="q2-field-title">
+                          文本编码器
+                          <ParameterHelp
+                            name="文本编码器"
+                            text="质量档加载完整 Qwen3-VL-8B：中文 prompt、画面里的文字数字、定稿都必须用它。快速档换 0.8B，每张约省 30 秒，但细节明显变少且只对英文可靠。换档会重载模型，同一批任务请用同一档。"
+                          />
+                        </span>
+                        <select
+                          aria-label="文本编码器"
+                          value={draft.textEncoder}
+                          onChange={(e) =>
+                            update({
+                              textEncoder: e.target
+                                .value as Draft["textEncoder"],
+                            })
+                          }
+                        >
+                          <option value="auto">自动（跟随设置）</option>
+                          <option value="full">质量 · 完整 8B</option>
+                          <option value="small">快速 · 0.8B</option>
+                        </select>
+                      </label>
+                    )}
                   </div>
                 </section>
               </div>

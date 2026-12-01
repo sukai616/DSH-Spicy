@@ -12,7 +12,7 @@
 | steps | 挂 turbo8 → **8**；不挂 → **32–40** | 跟档位绑定，不可交叉。快档调高步数、精修档压到 8 步都是负收益 |
 | guidance | 挂 turbo8 → **1**；不挂 → **3.5–4.0** | turbo8 是 cfg1 蒸馏 LoRA，开 CFG 不会更好 |
 | negative_prompt | 挂 turbo8 → **不传**；不挂 → 可传短质量词 | 快档传负向词会让任务直接失败（`runs without CFG`） |
-| 文本编码器 | **默认 Qwen3-VL-8B（16 GB）** | 中文 prompt、文字数字、定稿必须用它。`QWEN_SMALL_TEXT_ENCODER=1` 切 0.8B 快速试稿：8 步 256² 从 48 s 降到 18 s，但细节明显变少，且官方标注 English prompts only |
+| 文本编码器 | `text_encoder=full`（默认 Qwen3-VL-8B / 16 GB） | 中文 prompt、文字数字、定稿必须用它。`text_encoder=small` 走 0.8B 快速试稿：8 步 256² 从 48 s 降到 18 s，但细节明显变少、英文 only。**换档要重载模型，批内统一档位**；edit 强制 full |
 | 试稿分辨率 | 768×1024 | 快档实测约 10.5 分钟/张（2026-12-01，M3 24GB） |
 | 生产分辨率 | 1536×2048 | 旧 checkpoint 下身份约 0.61、显存峰值 33.7GB；基础模型更吃内存，24GB 机器注意 OOM |
 | 尺寸上限 | schema 256–4096、16 倍数 | 超出被拒绝；但画质收益在 **2560×2560** 封顶，再大只涨耗时与显存 |
