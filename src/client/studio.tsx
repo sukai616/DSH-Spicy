@@ -33,7 +33,7 @@ import { groupByDay } from "./gallery-timeline.js";
 import { STYLE } from "./style.js";
 const DRAFT = "qwen-studio-draft-v1",
   RECEIPT = "qwen-studio-submission-v1";
-/** 草稿结构版本。v1 时代步数被 UI 强制锁 8（Turbo 蒸馏底模），换基础权重后该值必须丢弃重取默认。 */
+/** 草稿结构版本。v1 时代步数被 UI 强制锁在 8，换底模后该值必须丢弃、重取默认。 */
 const DRAFT_VERSION = 2;
 type Draft = import("./creation-draft.js").CreationDraft;
 import {
@@ -96,6 +96,10 @@ export function Studio() {
   const enabledLoraCount = draft.loras.filter(
     (l) => l.enabled !== false,
   ).length;
+  // 挂着 8 步加速 LoRA 时按它的 cfg1 设计工况提示；没挂就只讲基础权重。
+  const accelerated = draft.loras.some(
+    (l) => l.enabled !== false && /turbo8/i.test(l.name || l.path),
+  );
   const setView = (value: string) => {
     if (value === "gallery") {
       setFilter(defaultGallery(privacy));
@@ -702,7 +706,9 @@ export function Studio() {
                           text={
                             snapshot?.mode === "remote"
                               ? STEPS_HELP
-                              : "本机走基础权重，步数真实生效：默认 32 步，20–40 都在有效区间。例外是 turbo8 加速 LoRA 的 8 步快档——8 是它为 cfg1 训练的设计工况，此时调高只会放大量化噪声。"
+                              : accelerated
+                                ? "8 步是当前加速 LoRA 的设计工况，调高只会放大量化噪声。要更高质量请先摘掉它，再走 32–40 步。"
+                                : "本机走基础权重，步数真实生效：默认 32 步，20–40 都在有效区间。"
                           }
                         />
                       </span>

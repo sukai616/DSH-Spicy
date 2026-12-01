@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { CircleHelp } from "lucide-react";
 export const STEPS_HELP =
-  "步数是模型逐步生成图像的次数。远程质量档可自选步数：更多步数不等于更好，通常 20–40 步即可，再高只增加耗时。本机基础权重同样支持自选步数；挂 turbo8 蒸馏 LoRA 时必须回到 8 步，那时调高只会放大量化噪声。";
+  "步数是模型逐步生成图像的次数。更多步数不等于更好，通常 20–40 步即可，再高只增加耗时。";
 export const SEED_HELP =
   "种子决定生成时使用的随机起点。留空会随机选择；固定种子并保持模型、描述和参数一致，有助于复现和比较。改变描述仍会改变画面，不同运行环境不保证完全一致。";
 export function ParameterHelp({ name, text }: { name: string; text: string }) {

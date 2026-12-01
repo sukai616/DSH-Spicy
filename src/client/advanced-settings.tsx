@@ -123,6 +123,10 @@ export function AdvancedSettings({
   current.current = draft;
   const [error, setError] = useState("");
   const disabled = remote || !ready;
+  // 挂着 8 步加速 LoRA 时，CFG 与负向词都会让任务失败（cfg1 蒸馏）。只在那种时候提示。
+  const accelerated = draft.loras.some(
+    (l) => l.enabled !== false && /turbo8/i.test(l.name || l.path),
+  );
   const [catalog, setCatalog] = useState<ResourceCatalog>({
     items: [],
     warnings: [],
@@ -585,13 +589,17 @@ export function AdvancedSettings({
           <h3>文本控制与采样</h3>
           <label>
             <span className="q2-field-title">负向提示词
-              <ParameterHelp name="负向提示词" text="描述希望避免的内容。负向词非空且 CFG 大于 1 才启用负向分支；填写负向词但 CFG 为 1 时插件会自动提升到 2.5。**挂 turbo8 走 8 步快档时请留空**：它是 cfg1 蒸馏 LoRA，负向词会让生成直接失败（runs without CFG），要避免某个元素请写进正面描述。" />
+              <ParameterHelp name="负向提示词" text={accelerated
+                ? "当前挂着 8 步加速 LoRA，它按 cfg1 蒸馏训练：负向词会让任务直接失败（runs without CFG），请留空；要排除某个元素就写进正面描述。"
+                : "描述希望避免的内容。负向词非空且 CFG 大于 1 才启用负向分支；填写负向词但 CFG 为 1 时插件会自动提升到 2.5。"} />
             </span>
             <textarea
               aria-label="负向提示词"
               rows={3}
               maxLength={8000}
-              placeholder="描述希望避免的内容，留空时不启用负向词；挂 turbo8 时请留空"
+              placeholder={accelerated
+                ? "当前 LoRA 组合不支持负向词，请留空"
+                : "描述希望避免的内容，留空时不启用负向词"}
               value={draft.negativePrompt}
               onChange={(e) => update({ negativePrompt: e.target.value })}
             />
@@ -603,7 +611,9 @@ export function AdvancedSettings({
                   ? "当前使用结构控制或蒙版：CFG 大于 1 时会启用无条件分支，负向词可以为空。它控制引导强度，不是通用画质旋钮。填写负向词且 CFG 为 1 时会自动使用 2.5。"
                   : remote
                     ? "远程质量档的普通文生图中，只有负向词非空且 CFG 大于 1 时才生效；没有负向词时会忽略这个值。它不是通用画质旋钮。"
-                    : "基础权重下 CFG 真实生效，常用 3.5–4.0。但挂 turbo8 走 8 步快档时必须保持 1，且不要填负向词——该 LoRA 是 cfg1 蒸馏的，开 CFG 不会更好。"} />
+                    : accelerated
+                      ? "当前挂着 8 步加速 LoRA，CFG 必须保持 1；该组合按 cfg1 蒸馏训练，开 CFG 不会更好。要更强的引导请摘掉它再走 32–40 步。"
+                      : "基础权重下 CFG 真实生效，常用 3.5–4.0。它不是通用画质旋钮，配合负向词使用才有意义。"} />
                 {draft.negativePrompt.trim() && draft.guidance <= 1 && <small>实际 2.5（自动）</small>}
               </span>
               <input
