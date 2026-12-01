@@ -10,6 +10,7 @@ export interface GenerationArgs {
   negative_prompt?: string;
   guidance?: number;
   scheduler?: string;
+  text_encoder?: string;
   source_image_id?: string;
   source_image_ids?: string[];
   change_strength?: number;
@@ -36,6 +37,8 @@ export function validateGeneration(args: GenerationArgs) {
     throw Error("变化幅度必须配合上一张图片的source_image_id");
   if (args.lora_paths && args.lora_scales && args.lora_paths.length !== args.lora_scales.length)
     throw Error("每个 LoRA 必须对应一个权重");
+  if (args.text_encoder !== undefined && !["auto", "full", "small"].includes(args.text_encoder))
+    throw Error("文本编码器仅支持 auto / full / small");
 }
 
 export function newJobId() {
@@ -63,6 +66,7 @@ export function generationPayload(args: GenerationArgs, id: string) {
     ...(args.negative_prompt ? { negative_prompt: args.negative_prompt } : {}),
     ...(args.guidance !== undefined ? { guidance: args.guidance } : {}),
     ...(args.scheduler ? { scheduler: args.scheduler } : {}),
+    ...(args.text_encoder ? { text_encoder: args.text_encoder } : {}),
     ...(args.lora_paths ? { lora_paths: args.lora_paths } : {}),
     ...(args.lora_scales ? { lora_scales: args.lora_scales } : {}),
     ...(args.controlnet_image_id ? { controlnet_image_id: args.controlnet_image_id } : {}),
