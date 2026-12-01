@@ -33,6 +33,8 @@ import { groupByDay } from "./gallery-timeline.js";
 import { STYLE } from "./style.js";
 const DRAFT = "qwen-studio-draft-v1",
   RECEIPT = "qwen-studio-submission-v1";
+/** 草稿结构版本。v1 时代步数被 UI 强制锁 8（Turbo 蒸馏底模），换基础权重后该值必须丢弃重取默认。 */
+const DRAFT_VERSION = 2;
 type Draft = import("./creation-draft.js").CreationDraft;
 import {
   draftDefaults as defaults,
@@ -54,8 +56,13 @@ const GALLERY_FILTERS: ReadonlyArray<{
 ];
 function readDraft(): Draft {
   try {
-    const merged = { ...defaults, ...JSON.parse(localStorage.getItem(DRAFT) ?? "{}") };
-    return merged;
+    const raw: Record<string, unknown> = JSON.parse(localStorage.getItem(DRAFT) ?? "{}");
+    // 旧草稿里的 steps 是 UI 锁死 8 时写进去的，留着会顶掉新默认 32。
+    if (raw.draft_version !== DRAFT_VERSION) {
+      delete raw.steps;
+      raw.draft_version = DRAFT_VERSION;
+    }
+    return { ...defaults, ...(raw as Partial<Draft>) };
   } catch {
     return defaults;
   }
@@ -212,7 +219,10 @@ export function Studio() {
       if (Object.prototype.hasOwnProperty.call(patch, "additionalSourceIds"))
         delete missingResources.sourceExtra;
       const value = { ...old, missingResources, ...patch };
-      localStorage.setItem(DRAFT, JSON.stringify(value));
+      localStorage.setItem(
+        DRAFT,
+        JSON.stringify({ ...value, draft_version: DRAFT_VERSION }),
+      );
       return value;
     });
   useEffect(() => {
@@ -692,7 +702,7 @@ export function Studio() {
                           text={
                             snapshot?.mode === "remote"
                               ? STEPS_HELP
-                              : "本机走基础权重，步数真实生效：32–40 步是常规精修档。挂 turbo8 蒸馏 LoRA 时必须改回 8 步（cfg1 设计工况），此时调高只会放大量化噪声。"
+                              : "本机走基础权重，步数真实生效：默认 32 步，20–40 都在有效区间。例外是 turbo8 加速 LoRA 的 8 步快档——8 是它为 cfg1 训练的设计工况，此时调高只会放大量化噪声。"
                           }
                         />
                       </span>
