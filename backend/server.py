@@ -363,6 +363,8 @@ def load_engine(job):
     if job.get('controlnet_image_id') or job.get('mask_image_id'):
         from mflux.models.qwen21.variants.controlnet.qwen_image_21_controlnet import QwenImage21Controlnet
         control = ConfigResolution.resolve_restricted(None, 'qwen-image-2.1-controlnet-union', model_path=str(model))
+        # This variant predates small_text_encoder and does not accept it.
+        kwargs.pop('small_text_encoder', None)
         # A complete local Union checkpoint is required. No download is initiated.
         return QwenImage21Controlnet(model_config=control, **kwargs)
     from mflux.models.qwen21.variants.txt2img.qwen_image_21 import QwenImage21
