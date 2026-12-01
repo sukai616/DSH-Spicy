@@ -63,7 +63,7 @@ def validate(data):
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 16000: raise ValueError('提示词需为1–16000个字符')
     width, height = data.get('width', 1024), data.get('height', 1024)
     if any(type(v) is not int or not 256 <= v <= 4096 or v % 16 for v in [width, height]): raise ValueError('尺寸应为256–4096之间的16倍数')
-    steps, seed = data.get('steps', 8), data.get('seed')
+    steps, seed = data.get('steps', 32), data.get('seed')
     if type(steps) is not int or not 1 <= steps <= 60: raise ValueError('步数应为1–60')
     if seed is not None and (type(seed) is not int or not 0 <= seed < 2**32): raise ValueError('种子应为0–4294967295')
 
@@ -334,8 +334,9 @@ def load_engine(job):
         kwargs['quantize'] = int(_quantize)
     if job.get('lora_paths'):
         kwargs.update(lora_paths=job['lora_paths'], lora_scales=job['lora_scales'])
-    # QWEN_MODEL_FAMILY=qwen-image-2.1 切回基础权重；默认 Turbo 蒸馏权重（8 步、省显存）
-    family = os.environ.get('QWEN_MODEL_FAMILY', 'qwen-image-2.1-turbo')
+    # 默认基础权重（Qwen-Image-2.1，原生 40 步 + CFG，无固定 sigma 表）。
+    # 8 步快档靠挂 turbo8 蒸馏 LoRA 实现，不走 family 切换。
+    family = os.environ.get('QWEN_MODEL_FAMILY', 'qwen-image-2.1')
     config = ConfigResolution.resolve_restricted(family, family, model_path=str(model), base_model=family)
     if job.get('reference_mode') == 'edit':
         from mflux.models.qwen21.variants.edit.qwen_image_21_edit import QwenImage21Edit
@@ -349,8 +350,11 @@ def load_engine(job):
     return QwenImage21(model_config=config, **kwargs)
 
 def generation_args(job, folder):
+    # 基础权重下文生图需要真实 CFG（默认 3.5）；edit 官方建议 guidance=1。
+    # 挂 turbo8 LoRA 时必须显式传 steps=8、guidance=1。
+    is_edit = job.get('reference_mode') == 'edit'
     args = dict(prompt=job['prompt'], seed=job['seed'], width=job['width'], height=job['height'],
-                num_inference_steps=job['steps'], guidance=job.get('guidance', 1.0), negative_prompt=job.get('negative_prompt'))
+                num_inference_steps=job['steps'], guidance=job.get('guidance', 1.0 if is_edit else 3.5), negative_prompt=job.get('negative_prompt'))
     controlled = job.get('controlnet_image_id') or job.get('mask_image_id')
     if job.get('reference_mode') == 'edit':
         # Exact prefix reuse only. No step skipping, prompt rewriting or hidden retries.

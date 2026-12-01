@@ -39,8 +39,6 @@ import {
   generationPayload,
   reuseDraft,
 } from "./creation-draft.js";
-/** Turbo 蒸馏权重的设计采样点；本机只有 Turbo，步数不可调。 */
-const TURBO_STEPS = 8;
 /** 图库筛选项：option 和「当前值」标签共用同一份定义，避免两处文案走样。 */
 const GALLERY_FILTERS: ReadonlyArray<{
   value: string;
@@ -57,8 +55,6 @@ const GALLERY_FILTERS: ReadonlyArray<{
 function readDraft(): Draft {
   try {
     const merged = { ...defaults, ...JSON.parse(localStorage.getItem(DRAFT) ?? "{}") };
-    // 旧草稿存的是 base 模型的 30/40 步，放着只会让画面变脏。
-    if (merged.steps !== TURBO_STEPS) merged.steps = TURBO_STEPS;
     return merged;
   } catch {
     return defaults;
@@ -696,7 +692,7 @@ export function Studio() {
                           text={
                             snapshot?.mode === "remote"
                               ? STEPS_HELP
-                              : "本机 Turbo 蒸馏权重的设计采样点为 8 步。调高不会增加真实细节，只会放大量化噪声，让皮肤出现发霉感；需要更多细节请用 LoRA 或提高分辨率。"
+                              : "本机走基础权重，步数真实生效：32–40 步是常规精修档。挂 turbo8 蒸馏 LoRA 时必须改回 8 步（cfg1 设计工况），此时调高只会放大量化噪声。"
                           }
                         />
                       </span>
@@ -705,7 +701,6 @@ export function Studio() {
                         type="number"
                         min="1"
                         max="60"
-                        readOnly={snapshot?.mode !== "remote"}
                         value={draft.steps}
                         onChange={(e) =>
                           update({ steps: Number(e.target.value) })

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "图像工坊",
-    "description": "本地 Apple Silicon 图像工作台：Turbo 8 步、实测参数、LoRA 预设与按日时间轴图库",
+    "description": "本地 Apple Silicon 图像工作台：基础权重 + turbo8 快档、实测参数、LoRA 预设与按日时间轴图库",
     "detail": "README.md"
   }
 }

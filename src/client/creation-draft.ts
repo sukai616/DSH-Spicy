@@ -40,7 +40,7 @@ export const draftDefaults: CreationDraft = {
   guidance: 1,
   scheduler: "linear",
   size: "1536x2048",
-  steps: 8,
+  steps: 32,
   seed: "",
   sourceId: "",
   sourceName: "",

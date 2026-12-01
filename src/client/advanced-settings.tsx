@@ -585,30 +585,25 @@ export function AdvancedSettings({
           <h3>文本控制与采样</h3>
           <label>
             <span className="q2-field-title">负向提示词
-              <ParameterHelp name="负向提示词" text={remote
-                ? "描述希望避免的内容。远程质量档中，负向词非空且 CFG 大于 1 才启用负向分支；填写负向词但 CFG 为 1 时插件会自动提升到 2.5。"
-                : "本机 Turbo 权重不走 CFG，任何负向词都会让生成直接失败（runs without CFG）。要避免某个元素，请改写成正面描述，例如把「不要太紧」写成「宽松、面料不贴腿」。"} />
+              <ParameterHelp name="负向提示词" text="描述希望避免的内容。负向词非空且 CFG 大于 1 才启用负向分支；填写负向词但 CFG 为 1 时插件会自动提升到 2.5。**挂 turbo8 走 8 步快档时请留空**：它是 cfg1 蒸馏 LoRA，负向词会让生成直接失败（runs without CFG），要避免某个元素请写进正面描述。" />
             </span>
             <textarea
               aria-label="负向提示词"
               rows={3}
               maxLength={8000}
-              disabled={!remote}
-              placeholder={remote
-                ? "描述希望避免的内容，留空时不启用负向词"
-                : "本机 Turbo 不支持负向词；请把要避免的内容改写成正面描述"}
-              value={remote ? draft.negativePrompt : ""}
+              placeholder="描述希望避免的内容，留空时不启用负向词；挂 turbo8 时请留空"
+              value={draft.negativePrompt}
               onChange={(e) => update({ negativePrompt: e.target.value })}
             />
           </label>
           <div className="q2-advanced-fields">
             <label>
               <span className="q2-field-title">CFG 引导强度
-                <ParameterHelp name="CFG 引导强度" text={!remote
-                  ? "本机 Turbo 权重不走 CFG，此项固定为 1 且不可修改。需要强化某个元素请写进正面描述。"
-                  : draft.controlEnabled || draft.maskEnabled
-                    ? "当前使用结构控制或蒙版：CFG 大于 1 时会启用无条件分支，负向词可以为空。它控制引导强度，不是通用画质旋钮。填写负向词且 CFG 为 1 时会自动使用 2.5。"
-                    : "远程质量档的普通文生图中，只有负向词非空且 CFG 大于 1 时才生效；没有负向词时会忽略这个值。它不是通用画质旋钮。"} />
+                <ParameterHelp name="CFG 引导强度" text={draft.controlEnabled || draft.maskEnabled
+                  ? "当前使用结构控制或蒙版：CFG 大于 1 时会启用无条件分支，负向词可以为空。它控制引导强度，不是通用画质旋钮。填写负向词且 CFG 为 1 时会自动使用 2.5。"
+                  : remote
+                    ? "远程质量档的普通文生图中，只有负向词非空且 CFG 大于 1 时才生效；没有负向词时会忽略这个值。它不是通用画质旋钮。"
+                    : "基础权重下 CFG 真实生效，常用 3.5–4.0。但挂 turbo8 走 8 步快档时必须保持 1，且不要填负向词——该 LoRA 是 cfg1 蒸馏的，开 CFG 不会更好。"} />
                 {draft.negativePrompt.trim() && draft.guidance <= 1 && <small>实际 2.5（自动）</small>}
               </span>
               <input
@@ -617,7 +612,6 @@ export function AdvancedSettings({
                 min="1"
                 max="10"
                 step=".1"
-                disabled={!remote}
                 value={draft.guidance}
                 onChange={(e) => update({ guidance: Number(e.target.value) })}
               />

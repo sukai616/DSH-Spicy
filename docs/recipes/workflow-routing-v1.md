@@ -8,12 +8,13 @@
 
 | 项 | 值 | 说明 |
 |---|---|---|
-| steps | **8** | 蒸馏模型的固定调度，调高是负收益 |
-| guidance | **1** | Turbo 强制，改不了 |
-| negative_prompt | **不传** | 本机对负面词几乎无响应，改写为正面断言 |
+| 底模 | **Qwen-Image-2.1 基础权重** | 原生 40 步 + CFG，无固定 sigma 表。8 步快档靠挂 turbo8 LoRA，不靠切换 family |
+| steps | 挂 turbo8 → **8**；不挂 → **32–40** | 跟档位绑定，不可交叉。快档调高步数、精修档压到 8 步都是负收益 |
+| guidance | 挂 turbo8 → **1**；不挂 → **3.5–4.0** | turbo8 是 cfg1 蒸馏 LoRA，开 CFG 不会更好 |
+| negative_prompt | 挂 turbo8 → **不传**；不挂 → 可传短质量词 | 快档传负向词会让任务直接失败（`runs without CFG`） |
 | `--small-text-encoder` | **全局必带** | 身份均值 0.661 vs 默认 0.624，显存 13.3GB vs 18.2GB，3 个 seed 全胜 |
-| 试稿分辨率 | 512×768 | 约 5 分钟/张 |
-| 生产分辨率 | 1536×2048 | 身份约 0.61，稳定高于 0.5，可直接定稿；显存峰值 33.7GB，24GB 机器注意 OOM |
+| 试稿分辨率 | 768×1024 | 快档实测约 10.5 分钟/张（2026-12-01，M3 24GB） |
+| 生产分辨率 | 1536×2048 | 旧 checkpoint 下身份约 0.61、显存峰值 33.7GB；基础模型更吃内存，24GB 机器注意 OOM |
 | 尺寸上限 | schema 256–4096、16 倍数 | 超出被拒绝；但画质收益在 **2560×2560** 封顶，再大只涨耗时与显存 |
 
 `--small-text-encoder` **不支持** `auto_mask` / `enhance_prompt` / `verify`（源码强制互斥），但参考图与 LoRA 完全可用。
@@ -195,7 +196,7 @@ mflux-generate-qwen-2.1 --model ~/.dsh/qwen-studio/models/qwen-image-2.1 --quant
 | 腰过细呈漏斗 | 用了 `narrow`/`slim` | 改写成缓坡描述 |
 | 换 seed 后身份崩 | 极端姿势通道竞争 | 加 consistency LoRA @0.5 |
 | 加新 LoRA 后身份变差 | 稀释身份通道 | 移除，另起任务 |
-| 皮肤发霉/脏污感 | 步数被调高或 LoRA 过强 | 回 8 步，降强度 |
+| 皮肤发霉/脏污感 | 快档里调高步数，或不摘 turbo8 就开 CFG | 回 8 步 + guidance 1；turbo8 用 1.0 |
 | 输出锁死源图构图 | edit `--strength` 降到 0.5 | 保持 1.0，不低于 0.7 |
 
 ## 已证伪的路径
@@ -203,7 +204,7 @@ mflux-generate-qwen-2.1 --model ~/.dsh/qwen-studio/models/qwen-image-2.1 --quant
 | 想法 | 结论 |
 |---|---|
 | CN 出图后用 edit 换脸 | 第二段会把脸重新生成 |
-| 用基础模型 CFG 提参考权重 | 本机无权重，Turbo 强制 guidance=1 |
+| 用基础模型 CFG 提参考权重 | 基础权重已于 2026-12-01 装好；**只有不挂 turbo8 时** CFG 才生效，挂 turbo8 必须 guidance=1 |
 | 训练角色 LoRA | 模型无 `training_adapter` |
 | 极端姿势必须靠 CN | 已推翻，双 LoRA + 文字即可 |
 | CN 加脸图能同时锁姿势和身份 | 推翻，源码视觉槽位传空列表，CN 无任何身份输入口 |
@@ -231,7 +232,7 @@ mflux-generate-qwen-2.1 --model ~/.dsh/qwen-studio/models/qwen-image-2.1 --quant
 
 | 文件 | 出处 | 作用 | 触发词 | 强度 |
 |---|---|---|---|---|
-| `turbo8_lora_step2500.safetensors` | [chriswritescode/Turbo8](https://huggingface.co/chriswritescode/Turbo8-LoRA-Qwen-Image-2.1) | **8 步蒸馏**（DMD2 + 轨迹回归），rank 128。同时是**皮肤质感来源**：0.5 时出雀斑与毛孔，1.0 会严重发霉 | 无 | 0.3–0.5（**不要用 1.0**） |
+| `turbo8_lora_step2500.safetensors` | [chriswritescode/Turbo8](https://huggingface.co/chriswritescode/Turbo8-LoRA-Qwen-Image-2.1) | **8 步蒸馏 LoRA**（trajectory regression + DMD2），rank 128 / alpha 128，227 层全匹配（本机实测 454/454 keys）。**训练底模就是 Qwen-Image-2.1 基础权重**，8 步 cfg1 与 40 步教师等效（PickScore 22.15→21.94、CLIPScore 持平、编辑相似度 0.967）。同时是**皮肤质感来源** | 无 | **1.0**（8 步 cfg1 即设计工况，不需要降强度） |
 | `anything2real.safetensors` | 内嵌名 anime2real | **去二次元感、增真实感**，毛孔雀斑最自然 | 无 | 0.3 |
 | `photo-aesthetics-v2.safetensors` | [SimpleTuner/photo-aesthetics-v2](https://huggingface.co/SimpleTuner/Qwen-Image-2.1-LoRA-photo-aesthetics-v2) | **边缘锐利通透**，产品/建筑/杂志硬照。5 万步、rank 32 | 无 | 0.5（官方 1.0） |
 | `casual-phone-photo.safetensors` | [19nbrown/casual-phone-photo-style-lora](https://huggingface.co/19nbrown/qwen-image-2.1-casual-phone-photo-style-lora) | **最平滑干净的网红脸**（grain 2.34，全场最平滑）。126 图、rank 32 | **`lbxstyle`（必需）** | 官方 0.8；本机预设用 0.5 |
