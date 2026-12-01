@@ -1,5 +1,8 @@
 # 全场景测试结论（2026-12-01）
 
+> **归档注记（2026-12-02）**：本文件记录的是当日「基础权重」实验矩阵，仅作历史对照。现行本机默认已回退为 **Qwen-Image-2.1-Turbo / 8 步 / guidance=1 / 不传负向词**（见 `ccea016` 与 `skills/qwen-image/SKILL.md`）。
+
+
 底模 = Qwen-Image-2.1 **基础权重**（30 GB，已替换旧 Turbo checkpoint）。所有数据来自本机实测：M3 / 24 GB / 8bit 量化 / 串行执行。
 
 ## 一、写实人像 LoRA 横评（512×512，8 步 turbo8@1.0，seed 2026）
