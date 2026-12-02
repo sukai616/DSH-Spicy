@@ -731,7 +731,7 @@ export function AdvancedSettings({
                 ))}
               </select>
             </label>
-            <div className="q2-advanced-full">
+            <div>
               <AssetUpload
                 kind="source"
                 label="选择参考图"
