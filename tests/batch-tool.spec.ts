@@ -48,7 +48,7 @@ test("batch submits independent jobs, returns real ids and reports per-job failu
 test("batch rejects invalid job counts and impossible parallelism", async () => {
   const f = await setup();
   try {
-    await expect(f.run({ jobs: [] })).rejects.toThrow("1–10");
+    await expect(f.run({ jobs: [] })).rejects.toThrow("1–100");
     // 本机强制串行，max_parallel 已不再接受；传了也不会放开并发。
     const serial = await f.run({ jobs: [{ prompt: "ok", seed: 7 }, { prompt: "ok2", seed: 8 }] });
     expect(serial.submitted).toBe(2);
@@ -58,22 +58,17 @@ test("batch rejects invalid job counts and impossible parallelism", async () => 
   } finally { await rm(f.dir, { recursive: true, force: true }); }
 });
 
-test("the queue refuses to grow past 100 unfinished jobs", async () => {
+test("one call fills the whole queue: 100 jobs submit without waiting for slots", async () => {
   const f = await setup();
   try {
-    // 预置 100 个未完成任务，模拟队列已满；此时再提交应被容量上限挡住。
-    const { mkdir: mk } = await import("node:fs/promises");
-    await mk(join(f.dir, "images"), { recursive: true });
-    for (let i = 0; i < 100; i++) {
-      const id = i.toString(16).padStart(32, "0");
-      await mk(join(f.dir, "images", id), { recursive: true });
-      await writeFile(join(f.dir, "images", id, "job.json"), JSON.stringify({
-        id, prompt: "queued", status: "queued", seed: 1, width: 512, height: 512, steps: 8,
-        started_at: Date.now() / 1000,
-      }));
-    }
-    const result = await f.run({ jobs: [{ prompt: "overflow", seed: 9 }] });
-    expect(result.submitted).toBe(0);
-    expect(result.failed[0].error).toContain("队列已满");
+    const jobs = Array.from({ length: 100 }, (_, i) => ({ prompt: `job ${i}`, seed: i }));
+    const result = await f.run({ jobs });
+    // 客户端不再等空位；服务端单 worker 负责串行执行，所以这里应当全部入队。
+    expect(result.submitted).toBe(100);
+    expect(result.failed).toEqual([]);
+    expect(f.worker.post).toHaveBeenCalledTimes(100);
+    // 超过总量上限才拒绝。
+    await expect(f.run({ jobs: Array.from({ length: 101 }, () => ({ prompt: "over" })) }))
+      .rejects.toThrow("1–100");
   } finally { await rm(f.dir, { recursive: true, force: true }); }
-}, 60000);
+}, 120000);
