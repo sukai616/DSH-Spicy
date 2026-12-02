@@ -23,7 +23,7 @@ const output = {
  * ThreadPoolExecutor(max_workers=1) 与 MAX_QUEUE），提交立即返回 202、按序执行。
  * 所以客户端不需要再等空位：只要不超过这个总量，一次就能全部提交进队列。
  */
-const MAX_JOBS = 100;
+export const MAX_JOBS = 100;
 
 async function visible(dir: string, id: string, deadline: number) {
   while (Date.now() < deadline) {

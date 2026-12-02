@@ -3,7 +3,7 @@ vi.mock("@deepseek-ai/dsh-tools", () => ({ defineTool: (options: unknown) => opt
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { registerBatchTool } from "../src/batch-tool.js";
+import { MAX_JOBS, registerBatchTool } from "../src/batch-tool.js";
 
 async function setup() {
   const dir = await mkdtemp(join(tmpdir(), "qwen-batch-"));
@@ -72,3 +72,13 @@ test("one call fills the whole queue: 100 jobs submit without waiting for slots"
       .rejects.toThrow("1–100");
   } finally { await rm(f.dir, { recursive: true, force: true }); }
 }, 120000);
+
+test("the per-call limit and the server queue capacity are the same number", async () => {
+  // 两个值分处 TS 与 Python，必须保持一致：一次调用能提交多少，就应等于队列能装多少。
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../backend/server.py", import.meta.url), "utf8");
+  const match = /^MAX_QUEUE\s*=\s*(\d+)$/m.exec(source);
+  expect(match, "backend/server.py 缺少 MAX_QUEUE").not.toBeNull();
+  expect(Number(match![1])).toBe(MAX_JOBS);
+  expect(MAX_JOBS).toBe(100);
+});
