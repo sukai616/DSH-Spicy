@@ -163,11 +163,13 @@ export function PresetBar({
   }
   return (
     <section className="q2-preset-library" aria-label="整套创作预设">
+      <div className="q2-preset-head">
+        <span className="q2-field-title">创作预设
+          <ParameterHelp name="创作预设" text="保存整套高级参数与资源选择，加载时保留当前画面描述。修改后可重新加载或覆盖保存；管理中可重命名、设默认、删除、导入和导出。JSON 仅包含参数与资源指纹，分享前请检查其中的文件名称和负向词；不含图片、权重文件或连接密钥。" />
+        </span>
+      </div>
       <div className="q2-preset-row q2-preset-row-main">
         <label>
-          <span className="q2-field-title">创作预设
-            <ParameterHelp name="创作预设" text="保存整套高级参数与资源选择，加载时保留当前画面描述。修改后可重新加载或覆盖保存；管理中可重命名、设默认、删除、导入和导出。JSON 仅包含参数与资源指纹，分享前请检查其中的文件名称和负向词；不含图片、权重文件或连接密钥。" />
-          </span>
           <select
             aria-label="选择创作预设"
             value={selected?.id ?? ""}
