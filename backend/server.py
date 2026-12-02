@@ -19,6 +19,17 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ROOT = Path(os.environ.get('QWEN_DATA_DIR', Path(__file__).resolve().parent)).resolve()
 MODEL_ID = 'qwen-image-2.1-mlx'
 ACTIVE = {'queued', 'loading', 'running', 'saving', 'cancelling'}
+TURBO_FAMILY = 'qwen-image-2.1-turbo'
+
+
+def model_family():
+    """当前进程使用的模型族；validate 与 load_engine 共用同一份判据。"""
+    return os.environ.get('QWEN_MODEL_FAMILY', TURBO_FAMILY)
+
+
+def is_turbo_family():
+    """是否走 Turbo 蒸馏权重。Turbo 是 cfg1 权重，guidance 必须为 1、不能传负向词。"""
+    return model_family().startswith(TURBO_FAMILY)
 
 
 def reference_edit_support(model):
@@ -69,9 +80,12 @@ def validate(data):
 
     # --- 反向提示词 ---------------------------------------------------------
     # mflux 只在 guidance > 1.0 时才会计算真 CFG 的负向分支
-    # (qwen_image_21.py: do_true_cfg = config.guidance > 1.0 and bool(negative_prompt))，
-    # 所以 guidance 留在 1.0 时反向提示词不会参与采样。这里在"只给了反向词却没抬
-    # guidance"的情况下自动抬到 2.5，并把这次自动抬升记录进任务，免得静默改变行为。
+    # (qwen_image_21.py: do_true_cfg = config.guidance > 1.0 and bool(negative_prompt))。
+    # 基础权重的文生图因此可以在 guidance 留在 1.0 时自动抬到 2.5 让负向词生效。
+    # 但 Turbo 是 cfg1 蒸馏权重，qwen_image_21.py 会先调
+    # Qwen21TurboScheduler.check_generate，guidance != 1 直接抛
+    # "Qwen-Image-2.1-Turbo runs without CFG"。所以 Turbo 下负向词和 >1 的
+    # guidance 都是必错路径：在这里就拒绝并说清改法，不要等到采样前才炸。
     negative = data.get('negative_prompt')
     if negative is not None:
         if not isinstance(negative, str) or len(negative) > 8000: raise ValueError('反向提示词需为0–8000个字符')
@@ -81,8 +95,24 @@ def validate(data):
     if type(guidance) not in (int, float) or isinstance(guidance, bool) or not 1.0 <= guidance <= 10.0:
         raise ValueError('引导强度应为1.0–10.0')
     guidance = float(guidance)
+
+    turbo = is_turbo_family()
     guidance_auto_raised = False
-    if negative and guidance <= 1.0:
+    if turbo:
+        if negative:
+            raise ValueError(
+                '本机 Turbo 权重不参与 CFG，不能传反向提示词'
+                '（Qwen-Image-2.1-Turbo runs without CFG）。'
+                '请把想避免的元素改写成正面描述后去掉 negative_prompt；'
+                '需要负向词与真实 CFG 请切到基础权重（QWEN_MODEL_FAMILY=qwen-image-2.1）。'
+            )
+        if guidance != 1.0:
+            raise ValueError(
+                f'本机 Turbo 权重固定 guidance=1，收到 {guidance}'
+                '（Qwen-Image-2.1-Turbo runs without CFG）。'
+                '请去掉 guidance 或设为 1；需要 CFG 请切到基础权重（QWEN_MODEL_FAMILY=qwen-image-2.1）。'
+            )
+    elif negative and guidance <= 1.0:
         guidance = 2.5
         guidance_auto_raised = True
 
@@ -335,7 +365,7 @@ def load_engine(job):
     if job.get('lora_paths'):
         kwargs.update(lora_paths=job['lora_paths'], lora_scales=job['lora_scales'])
     # QWEN_MODEL_FAMILY=qwen-image-2.1 切回基础权重；默认 Turbo 蒸馏权重（8 步、省显存）
-    family = os.environ.get('QWEN_MODEL_FAMILY', 'qwen-image-2.1-turbo')
+    family = model_family()
     config = ConfigResolution.resolve_restricted(family, family, model_path=str(model), base_model=family)
     if job.get('reference_mode') == 'edit':
         from mflux.models.qwen21.variants.edit.qwen_image_21_edit import QwenImage21Edit

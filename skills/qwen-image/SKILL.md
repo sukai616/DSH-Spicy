@@ -91,7 +91,7 @@ whenToUse: 实际生图、搜索参考图后图生图、按指令改图或换画
 - 局部重绘：`source_image_id` 为原图，`mask_image_id` 为蒙版，白色重画、黑色保留。不要同时传 change_strength；保持原图尺寸才能保留原始像素。
 - 参考变体：source_image_id + change_strength，不保证换画风或精准局部编辑；测试中即使换 prompt，也可能强烈重建照片。
 - 原生参考编辑：source_image_id + reference_mode="edit" + linear。当前后端 reference_edit.supported 必须为 true；把图片同时送入视觉/文本条件与参考潜变量，完整步数从噪声生成。用于“转水彩、换颜色、按指令改图”，不使用 change_strength，不与 ControlNet/蒙版混用，支持同一 LoRA 通道。32倍数尺寸。本机使用 QwenImage21Edit，需要完整视觉编码器；纯文本导出不可用。不支持时说明返回的 reason，而非自动切换后端。旧预设未保存该字段时仍为 variation。保存和复用 edit 预设时保留 reference_mode，不补入 change_strength。
-- **本机 Turbo 权重不传 negative_prompt**：它不走 CFG，任何负向词都会让任务直接失败（`runs without CFG`）。要避免某元素请改写成正面描述（把「不要太紧」写成「宽松、面料不贴腿」）。远程质量档才支持负向词，CFG 只在负向词非空且大于 1 时生效。scheduler 在本机默认 linear。
+- **本机 Turbo 权重不传 negative_prompt，guidance 也固定为 1**：它是 cfg1 权重，mflux 在采样前就调 `Qwen21TurboScheduler.check_generate`，`guidance != 1` 直接抛 `Qwen-Image-2.1-Turbo runs without CFG`；插件后端在 `validate()` 阶段就拒绝负向词与非 1 的 guidance，报错会说明改法，不必等采样。要避免某元素请改写成正面描述（把「不要太紧」写成「宽松、面料不贴腿」）。远程质量档才支持负向词，CFG 只在负向词非空且大于 1 时生效。切回基础权重（`QWEN_MODEL_FAMILY=qwen-image-2.1`）后恢复真 CFG，此时负向词会自动把 guidance 抬到 2.5。scheduler 在本机默认 linear。
 - linear 为默认。结构控制或蒙版只能用 linear；另外两个调度器仅用于支持的普通文生图。先看资源查询或预设加载返回的 remote_capabilities：配套 Qwen 网关支持 LoRA、ControlNet、蒙版、参考变体和三个调度器；普通 OpenAI Images API 仍只有基础文生图。不得静默丢弃高级预设参数。
 - 未指定 seed 表示随机；固定 seed 便于比较。**步数更多是负收益**（见上书「一次创作」第 2 条），不要建议用户调高。保存完成图会保留其实际种子；若用户要随机种子预设，改用 settings 保存并省略 seed。
 - 缺失资源时 load 返回 issues 且不提供可提交 settings，先重新选择或移除缺失项。冲突时重新 list 核对，不用旧 revision 循环重试。不要删用户图库或移动资源来解决预设错误。

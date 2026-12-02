@@ -1,4 +1,4 @@
-import importlib.util, json, tempfile, threading, time, unittest, types, sys
+import importlib.util, json, os, tempfile, threading, time, unittest, types, sys
 from unittest.mock import patch
 from pathlib import Path
 spec=importlib.util.spec_from_file_location('worker',Path(__file__).parents[1]/'backend/server.py')
@@ -54,13 +54,21 @@ class Tests(unittest.TestCase):
     def test_optional_sampling_parameters_are_validated_and_recorded(self):
         default=w.validate(self.payload())
         self.assertEqual((default['negative_prompt'], default['guidance'], default['scheduler']), (None, 1.0, 'linear'))
-        params=w.validate({**self.payload(), 'negative_prompt':' blur '})
-        self.assertEqual(params['negative_prompt'], 'blur')
-        self.assertEqual(params['guidance'], 2.5)
-        self.assertTrue(params['guidance_auto_raised'])
-        explicit=w.validate({**self.payload(), 'negative_prompt':'blur', 'guidance':3, 'scheduler':'flow_match_euler_discrete'})
-        self.assertEqual(explicit['guidance'],3)
-        self.assertNotIn('guidance_auto_raised',explicit)
+        # Turbo 是 cfg1 权重：负向词与非 1 的 guidance 都是必错路径，入口直接拒绝并说清改法。
+        self.assertTrue(w.is_turbo_family())
+        for changes in [dict(negative_prompt=' blur '),dict(guidance=3),dict(negative_prompt='blur',guidance=2)]:
+            with self.assertRaises(ValueError) as caught:w.validate({**self.payload(),**changes})
+            self.assertIn('Turbo',str(caught.exception))
+        # 切到基础权重后恢复真 CFG：负向词自动抬 guidance，显式 guidance 原样保留。
+        with patch.dict(os.environ,{'QWEN_MODEL_FAMILY':'qwen-image-2.1'}):
+            self.assertFalse(w.is_turbo_family())
+            params=w.validate({**self.payload(), 'negative_prompt':' blur '})
+            self.assertEqual(params['negative_prompt'], 'blur')
+            self.assertEqual(params['guidance'], 2.5)
+            self.assertTrue(params['guidance_auto_raised'])
+            explicit=w.validate({**self.payload(), 'negative_prompt':'blur', 'guidance':3, 'scheduler':'flow_match_euler_discrete'})
+            self.assertEqual(explicit['guidance'],3)
+            self.assertNotIn('guidance_auto_raised',explicit)
         for changes in [dict(negative_prompt=[]),dict(negative_prompt='x'*8001),dict(guidance=True),dict(guidance=float('nan')),dict(guidance=11),dict(scheduler='unknown')]:
             with self.assertRaises(ValueError):w.validate({**self.payload(),**changes})
 
@@ -96,14 +104,16 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError):w.validate({**params,**changes})
 
     def test_native_edit_cfg_and_engine_are_separate_from_variations(self):
-        params=w.validate({**self.payload(), 'source_image_id':'c'*32,'reference_mode':'edit','guidance':2})
-        self.assertEqual(w.generation_args(params,self.root)['negative_prompt'],'')
-        fake=types.ModuleType('mflux.models.qwen21.variants.edit.qwen_image_21_edit')
-        calls=[]
-        fake.QwenImage21Edit=lambda **kwargs: calls.append(kwargs) or 'edit-engine'
-        config=types.ModuleType('mflux.models.common.resolution.config_resolution');config.ConfigResolution=object()
-        with patch.dict(sys.modules,{fake.__name__:fake,config.__name__:config}):
-            self.assertEqual(w.load_engine(params),'edit-engine')
+        # 真 CFG（guidance>1）只在基础权重下成立；Turbo 是 cfg1 权重，validate 会先拒绝。
+        with patch.dict(os.environ,{'QWEN_MODEL_FAMILY':'qwen-image-2.1'}):
+            params=w.validate({**self.payload(), 'source_image_id':'c'*32,'reference_mode':'edit','guidance':2})
+            self.assertEqual(w.generation_args(params,self.root)['negative_prompt'],'')
+            fake=types.ModuleType('mflux.models.qwen21.variants.edit.qwen_image_21_edit')
+            calls=[]
+            fake.QwenImage21Edit=lambda **kwargs: calls.append(kwargs) or 'edit-engine'
+            config=types.ModuleType('mflux.models.common.resolution.config_resolution');config.ConfigResolution=types.SimpleNamespace(resolve_restricted=lambda *a,**k: types.SimpleNamespace())
+            with patch.dict(sys.modules,{fake.__name__:fake,config.__name__:config}):
+                self.assertEqual(w.load_engine(params),'edit-engine')
         self.assertEqual(len(calls),1)
         self.assertIn('model_path',calls[0])
 

@@ -59,6 +59,10 @@ function readDraft(): Draft {
     const merged = { ...defaults, ...JSON.parse(localStorage.getItem(DRAFT) ?? "{}") };
     // 旧草稿存的是 base 模型的 30/40 步，放着只会让画面变脏。
     if (merged.steps !== TURBO_STEPS) merged.steps = TURBO_STEPS;
+    // 本机 Turbo 是 cfg1 权重：非 1 的 guidance 与任何负向词都会被服务端直接拒绝
+    // （runs without CFG）。旧草稿里残留的 base 参数在这里归正，免得提交后才报错。
+    if (merged.guidance !== 1) merged.guidance = 1;
+    if (merged.negativePrompt) merged.negativePrompt = "";
     return merged;
   } catch {
     return defaults;
