@@ -687,6 +687,27 @@ export function AdvancedSettings({
                 onChange={(e) => update({ seed: e.target.value })}
               />
             </label>
+            {!remote && (
+              <label>
+                <span className="q2-field-title">
+                  文本编码器
+                  <ParameterHelp
+                    name="文本编码器"
+                    text="质量档加载完整 Qwen3-VL-8B：中文提示词、画面里的文字与数字、要交付的定稿都必须用它。快速档换成 Qwen3.5-0.8B + 158M text-fusion 适配器，峰值内存约省 5GB、出图更快，但仅对英文可靠，画面里的数字可能出错、细节明显变少，且原生参考编辑与结构控制不能用它。换档会重载模型，同一批任务请保持同一档。"
+                  />
+                </span>
+                <select
+                  aria-label="文本编码器"
+                  value={draft.textEncoder}
+                  onChange={(e) =>
+                    update({ textEncoder: e.target.value as CreationDraft["textEncoder"] })
+                  }
+                >
+                  <option value="full">质量 · 完整 Qwen3-VL-8B（默认）</option>
+                  <option value="small">快速 · Qwen3.5-0.8B（仅英文）</option>
+                </select>
+              </label>
+            )}
             <label>
               <span className="q2-field-title">输出尺寸
                 <ParameterHelp name="输出尺寸" text="更大尺寸通常需要更多内存和时间。蒙版重绘若要保留原图像素，请使用与原图一致的输出尺寸。" />

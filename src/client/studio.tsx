@@ -69,6 +69,10 @@ function readDraft(): Draft {
     if (merged.negativePrompt) merged.negativePrompt = "";
     // 旧草稿可能存着不在任何比例阶梯里的历史尺寸，归一到当前比例的合法档位。
     merged.size = normalizeSize(ratioForSize(merged.size), merged.size);
+    // 旧草稿没有 textEncoder，或存着界面已不提供的 auto；默认必须是 full
+    // （中文提示词、画面文字、定稿都要它），只有显式 small 才保持。
+    if (merged.textEncoder !== "full" && merged.textEncoder !== "small")
+      merged.textEncoder = "full";
     return merged;
   } catch {
     return defaults;

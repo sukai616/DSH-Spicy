@@ -12,6 +12,8 @@ export interface CreationDraft {
   negativePrompt: string;
   guidance: number;
   scheduler: "linear" | "flow_match_euler_discrete" | "seedvr2_euler";
+  /** 文本编码器档位。full = 完整 Qwen3-VL-8B（默认）；small = 0.8B 替代，仅英文可靠。 */
+  textEncoder: "full" | "small";
   missingResources?: Record<string, string>;
   size: string;
   steps: number;
@@ -39,6 +41,7 @@ export const draftDefaults: CreationDraft = {
   negativePrompt: "",
   guidance: 1,
   scheduler: "linear",
+  textEncoder: "full",
   size: "896x1216",
   steps: 8,
   seed: "",
@@ -238,6 +241,7 @@ export function generationPayload(
           negative_prompt: draft.negativePrompt.trim() || null,
           guidance: draft.guidance,
           scheduler: draft.scheduler,
+          text_encoder: draft.textEncoder,
         }
       : {}),
     ...(allSources.length > 1
@@ -276,6 +280,8 @@ export function reuseDraft(
     negativePrompt: job.negative_prompt ?? "",
     guidance: job.guidance ?? 1,
     scheduler: job.scheduler ?? "linear",
+    // 复用历史任务时保持原来的编码器档位；缺省按 full（不能静默降级成 small）。
+    textEncoder: job.text_encoder === "small" ? "small" : "full",
     missingResources: {},
     size: normalizeSize(
       ratioForSize(`${job.width}x${job.height}`),

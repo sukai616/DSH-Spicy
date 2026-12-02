@@ -218,3 +218,54 @@ class Tests(unittest.TestCase):
         finally:w.QWEN,w.ENGINE_KEY,w.QUEUE=old_engine,old_key,old_queue
 
 if __name__=='__main__':unittest.main()
+
+class TextEncoderTierTests(unittest.TestCase):
+    """文本编码器分档：默认 full，small 仅在显式请求且非 edit 时生效。"""
+
+    def payload(self):
+        return dict(prompt='teapot', width=512, height=512, steps=8)
+
+    def test_defaults_to_full(self):
+        self.assertEqual(w.validate(self.payload())['text_encoder'], 'full')
+
+    def test_accepts_small_and_rejects_unknown(self):
+        self.assertEqual(w.validate({**self.payload(), 'text_encoder': 'small'})['text_encoder'], 'small')
+        with self.assertRaises(ValueError): w.validate({**self.payload(), 'text_encoder': 'medium'})
+
+    def test_edit_forces_full(self):
+        # edit 要视觉编码器，无论请求什么档位都必须 full。
+        self.assertEqual(w.text_encoder_mode({'text_encoder': 'small', 'reference_mode': 'edit'}), 'full')
+        self.assertEqual(w.text_encoder_mode({'text_encoder': 'small', 'reference_mode': 'variation'}), 'small')
+        self.assertEqual(w.text_encoder_mode({'text_encoder': 'full'}), 'full')
+
+    def test_auto_follows_environment(self):
+        with patch.dict(os.environ, {'QWEN_SMALL_TEXT_ENCODER': '1'}):
+            self.assertEqual(w.text_encoder_mode({'text_encoder': 'auto'}), 'small')
+        with patch.dict(os.environ, {'QWEN_SMALL_TEXT_ENCODER': '0'}):
+            self.assertEqual(w.text_encoder_mode({'text_encoder': 'auto'}), 'full')
+
+    def test_engine_key_separates_tiers(self):
+        # 换档必须重载引擎，否则 small 的权重会污染 full 的缓存。
+        a = w.engine_key({'text_encoder': 'full'})
+        b = w.engine_key({'text_encoder': 'small'})
+        self.assertNotEqual(a, b)
+
+class TextEncoderLoadEngineTests(unittest.TestCase):
+    """load_engine 必须把档位翻译成 mflux 的 small_text_encoder 布尔值。"""
+
+    def _load(self, params):
+        fake = types.ModuleType('mflux.models.qwen21.variants.txt2img.qwen_image_21')
+        calls = []
+        fake.QwenImage21 = lambda **kwargs: calls.append(kwargs) or 'engine'
+        config = types.ModuleType('mflux.models.common.resolution.config_resolution')
+        config.ConfigResolution = types.SimpleNamespace(resolve_restricted=lambda *a, **k: types.SimpleNamespace())
+        with patch.dict(sys.modules, {fake.__name__: fake, config.__name__: config}), \
+             patch.dict(os.environ, {'QWEN_QUANTIZE': '0'}):
+            self.assertEqual(w.load_engine(params), 'engine')
+        return calls[0]
+
+    def test_full_tier_passes_false(self):
+        self.assertIs(self._load({'prompt': 'p', 'reference_mode': 'variation', 'text_encoder': 'full'})['small_text_encoder'], False)
+
+    def test_small_tier_passes_true(self):
+        self.assertIs(self._load({'prompt': 'p', 'reference_mode': 'variation', 'text_encoder': 'small'})['small_text_encoder'], True)

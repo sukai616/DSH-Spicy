@@ -312,3 +312,24 @@ test("default size is the middle tier so a new draft does not start on a 40-minu
     expect(mw * mh).toBeLessThan(ow * oh);
   }
 });
+
+test("text encoder defaults to full and travels with the local payload", () => {
+  // 默认必须是 full：small 只对英文可靠、数字会错，不能作为默认降级。
+  expect(draftDefaults.textEncoder).toBe("full");
+  const base = { ...draftDefaults, prompt: "a red teapot", size: "896x1216" };
+  expect(generationPayload(base, false, "id").text_encoder).toBe("full");
+  // small 只在显式选择时才发送。
+  expect(generationPayload({ ...base, textEncoder: "small" }, false, "id").text_encoder).toBe("small");
+  // 远程模式不带本机编码器档位。
+  expect(generationPayload({ ...base, textEncoder: "small" }, true, "id").text_encoder).toBeUndefined();
+});
+
+test("reusing a job keeps its encoder tier instead of silently downgrading", () => {
+  const make = (text_encoder?: "full" | "small") => ({
+    width: 896, height: 1216, prompt: "p", seed: 1, steps: 8, text_encoder,
+  });
+  expect(reuseDraft(make("small") as never, false).textEncoder).toBe("small");
+  expect(reuseDraft(make("full") as never, false).textEncoder).toBe("full");
+  // 历史任务没有该字段时按 full，不能猜成 small。
+  expect(reuseDraft(make(undefined) as never, false).textEncoder).toBe("full");
+});

@@ -120,8 +120,15 @@ def validate(data):
     if scheduler not in ('linear', 'flow_match_euler_discrete', 'seedvr2_euler'):
         raise ValueError('调度器仅支持 linear / flow_match_euler_discrete / seedvr2_euler')
 
+    # 文本编码器档位：full = 完整 Qwen3-VL-8B（中文、画面文字、定稿必须用）；
+    # small = Qwen3.5-0.8B + 158M text-fusion（省内存/更快，但仅英文可靠、数字会错）。
+    # auto 保留给环境变量 QWEN_SMALL_TEXT_ENCODER 的旧用法；换档要重载引擎。
+    text_encoder = data.get('text_encoder', 'full')
+    if text_encoder not in ('auto', 'full', 'small'):
+        raise ValueError('文本编码器仅支持 auto / full / small')
+
     params = dict(prompt=prompt.strip(), width=width, height=height, steps=steps, seed=seed,
-                  negative_prompt=negative, guidance=guidance, scheduler=scheduler)
+                  negative_prompt=negative, guidance=guidance, scheduler=scheduler, text_encoder=text_encoder)
     if guidance_auto_raised: params['guidance_auto_raised'] = True
     mode = data.get('reference_mode', 'variation')
     if mode not in ('variation', 'edit'): raise ValueError('参考图模式无效')
@@ -353,11 +360,18 @@ QWEN = None
 ENGINE_KEY = None
 QUEUE = None
 
+def text_encoder_mode(job):
+    """这台机器要加载哪一档文本编码器。edit 必须有视觉编码器，永远 full。"""
+    if job.get('reference_mode') == 'edit': return 'full'
+    mode = job.get('text_encoder', 'full')
+    if mode in ('full', 'small'): return mode
+    return 'small' if os.environ.get('QWEN_SMALL_TEXT_ENCODER', '0') != '0' else 'full'
+
 def engine_key(job):
     paths = job.get('lora_paths', [])
     stamps = [(p, Path(p).stat().st_size, Path(p).stat().st_mtime_ns) for p in paths]
     variant = 'control' if job.get('controlnet_image_id') or job.get('mask_image_id') else job.get('reference_mode', 'variation')
-    return (variant, tuple(stamps), tuple(job.get('lora_scales', [])))
+    return (variant, tuple(stamps), tuple(job.get('lora_scales', [])), text_encoder_mode(job))
 
 def load_engine(job):
     from mflux.models.common.resolution.config_resolution import ConfigResolution
@@ -367,6 +381,9 @@ def load_engine(job):
     _quantize = os.environ.get('QWEN_QUANTIZE', '8')
     if _quantize and _quantize != '0':
         kwargs['quantize'] = int(_quantize)
+    # small_text_encoder 不加载 17.5GB 的 Qwen3-VL-8B，改用 Qwen3.5-0.8B + text-fusion，省约 5GB 峰值；
+    # edit 要视觉编码器，text_encoder_mode() 里已强制 full。
+    kwargs['small_text_encoder'] = text_encoder_mode(job) == 'small'
     if job.get('lora_paths'):
         kwargs.update(lora_paths=job['lora_paths'], lora_scales=job['lora_scales'])
     # QWEN_MODEL_FAMILY=qwen-image-2.1 切回基础权重；默认 Turbo 蒸馏权重（8 步、省显存）
@@ -378,6 +395,8 @@ def load_engine(job):
     if job.get('controlnet_image_id') or job.get('mask_image_id'):
         from mflux.models.qwen21.variants.controlnet.qwen_image_21_controlnet import QwenImage21Controlnet
         control = ConfigResolution.resolve_restricted(None, 'qwen-image-2.1-controlnet-union', model_path=str(model))
+        # This variant predates small_text_encoder and does not accept it.
+        kwargs.pop('small_text_encoder', None)
         # A complete local Union checkpoint is required. No download is initiated.
         return QwenImage21Controlnet(model_config=control, **kwargs)
     from mflux.models.qwen21.variants.txt2img.qwen_image_21 import QwenImage21

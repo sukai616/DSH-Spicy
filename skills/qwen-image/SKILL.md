@@ -40,7 +40,7 @@ whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成
 
 **选择规则**：表里没有的意图，按「要不要锁身份」二分——要锁身份就必须走 `edit` 且不加风格 LoRA；不锁身份才用风格类。**不要自创组合**。
 
-**三条通用铁律**：① `--small-text-encoder` 全局必带（身份 +0.037、显存 −5GB）；② 除主方案三件与表内成对组合外，任何附加 LoRA 都稀释身份，要别的效果就另起任务；纯文生图直接 base + 8 步；③ 参考图串味靠裁不靠提示词，提高分辨率完全无效。
+**三条通用铁律**：① **文本编码器默认 `full`（完整 Qwen3-VL-8B）**。只有同时满足「快速试稿 + 英文提示词 + 画面里不需要文字或数字 + 不是原生参考编辑/结构控制」才显式传 `text_encoder="small"`（Qwen3.5-0.8B + text-fusion，峰值约省 5GB、更快）；`small` **只对英文可靠**，数字会渲染错、细节明显下降，中文提示词与要交付的定稿一律 `full`。旧的「`--small-text-encoder` 全局必带」结论已证伪，不要再照做；② 除主方案三件与表内成对组合外，任何附加 LoRA 都稀释身份，要别的效果就另起任务；纯文生图直接 base + 8 步；③ 参考图串味靠裁不靠提示词，提高分辨率完全无效。
 
 **验证的执行边界**：日常单张出图先用插件自带的 `qwen_image_score` 看 flags 就够，不必动评测栈；只有在**做 A/B 对比、下量化结论、或用户明确要求核对身份/姿势/比例**时才跑 `eval_std.py`。跑之前先目视排除明显失败——崩坏、画风错、构图错这类不需要指标。极端姿势、多参考图、审美判断一律以目视为主，指标只作佐证。
 
@@ -101,6 +101,7 @@ whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成
 - 参考变体：source_image_id + change_strength，不保证换画风或精准局部编辑；测试中即使换 prompt，也可能强烈重建照片。
 - 原生参考编辑：source_image_id + reference_mode="edit" + linear。当前后端 reference_edit.supported 必须为 true；把图片同时送入视觉/文本条件与参考潜变量，完整步数从噪声生成。用于“转水彩、换颜色、按指令改图”，不使用 change_strength，不与 ControlNet/蒙版混用，支持同一 LoRA 通道。32倍数尺寸。本机使用 QwenImage21Edit，需要完整视觉编码器；纯文本导出不可用。不支持时说明返回的 reason，而非自动切换后端。旧预设未保存该字段时仍为 variation。保存和复用 edit 预设时保留 reference_mode，不补入 change_strength。
 - **本机 Turbo 权重不传 negative_prompt，guidance 也固定为 1**：它是 cfg1 权重，mflux 在采样前就调 `Qwen21TurboScheduler.check_generate`，`guidance != 1` 直接抛 `Qwen-Image-2.1-Turbo runs without CFG`；插件后端在 `validate()` 阶段就拒绝负向词与非 1 的 guidance，报错会说明改法，不必等采样。要避免某元素请改写成正面描述（把「不要太紧」写成「宽松、面料不贴腿」）。远程质量档才支持负向词，CFG 只在负向词非空且大于 1 时生效。切回基础权重（`QWEN_MODEL_FAMILY=qwen-image-2.1`）后恢复真 CFG，此时负向词会自动把 guidance 抬到 2.5。scheduler 在本机默认 linear。
+- **文本编码器 `text_encoder` 默认 `full`（完整 Qwen3-VL-8B）**，插件高级设置只提供 full / small 两档。只有同时满足「快速试稿 + 英文提示词 + 画面里不需要文字或数字 + 非原生参考编辑/非结构控制」才传 `small`。`small` 换成 Qwen3.5-0.8B + 158M text-fusion 适配器，峰值内存约省 5GB、出图更快，但代价明确：**提示词必须是英文**（中文不可用）、画面里的数字可能渲染错、细节明显下降。中文提示词、要交付的定稿、`reference_mode="edit"`、ControlNet 与蒙版一律用 `full`（edit 与结构控制在服务端会被强制成 full）。换档会重载模型，同一批任务必须保持同一档。
 - linear 为默认。结构控制或蒙版只能用 linear；另外两个调度器仅用于支持的普通文生图。先看资源查询或预设加载返回的 remote_capabilities：配套 Qwen 网关支持 LoRA、ControlNet、蒙版、参考变体和三个调度器；普通 OpenAI Images API 仍只有基础文生图。不得静默丢弃高级预设参数。
 - 未指定 seed 表示随机；固定 seed 便于比较。**步数更多是负收益**（见上书「一次创作」第 2 条），不要建议用户调高。保存完成图会保留其实际种子；若用户要随机种子预设，改用 settings 保存并省略 seed。
 - 缺失资源时 load 返回 issues 且不提供可提交 settings，先重新选择或移除缺失项。冲突时重新 list 核对，不用旧 revision 循环重试。不要删用户图库或移动资源来解决预设错误。

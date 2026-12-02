@@ -57,6 +57,11 @@ export const generationParameters = {
           description:
             "Local or Qwen gateway: linear (default), flow_match_euler_discrete, or seedvr2_euler. Use linear unless the user requests another supported scheduler.",
         },
+        text_encoder: {
+          type: "string",
+          description:
+            "Local text-encoder tier. full (default) loads the complete Qwen3-VL-8B encoder — required for Chinese prompts, rendered text/numerals, and any image the user will keep; small loads a Qwen3.5-0.8B substitute with a 158M text-fusion adapter, which saves about 5GB peak memory and runs faster but is English-only, loses detail, and can render numerals wrong. Switching tiers reloads the model, so keep one tier per batch. reference_mode=edit always uses full. Omit to use full.",
+        },
         lora_paths: {
           type: "array",
           items: { type: "string" },
