@@ -39,7 +39,7 @@ export const draftDefaults: CreationDraft = {
   negativePrompt: "",
   guidance: 1,
   scheduler: "linear",
-  size: "1248x1664",
+  size: "896x1216",
   steps: 8,
   seed: "",
   sourceId: "",
@@ -63,19 +63,33 @@ export const controlled = (draft: CreationDraft) =>
   Boolean(draft.controlEnabled || draft.maskEnabled);
 
 /**
- * 画面比例是必选项，每个比例自带一组尺寸阶梯。
- * 比例与尺寸不是两个独立参数：尺寸必须落在所选比例的阶梯里，
- * 否则会出现「选了尺寸但没有任何比例高亮」的空状态。
- * 阶梯内的尺寸都是 16 的倍数、且不超过 4096（工具 schema 上限）。
+ * 画面比例是必选项，每个比例自带三档尺寸：快稿 / 中档 / 官方档。
+ *
+ * 七个比例就是权重包 README「Supported Aspect Ratios」的官方预设
+ * （~/qwen-image-2.1-turbo/README.md:111-117），不多不少。
+ * 官方那些数不是数学精确比例（16:9 实为 43:24，偏差 0.78%），而是按 32 像素
+ * 对齐的近似值（32 = latent 下采样 ×2），模型就在这个分布上训练 —— 不要「修正」。
+ *
+ * 因此三档全部按 32 的倍数取值，这不只是为了好看：原生参考编辑
+ * （reference_mode=edit）硬性要求宽高都是 32 的倍数，16 倍数会让该功能直接报错。
+ *
+ * 快稿与中档由官方档等比缩小后吸附到 32 倍数，比例与官方保持一致。
+ * 默认中档：官方档在本机 24GB / M3 上约 35–40 分钟一张，太慢。
  */
 export const ASPECT_RATIOS = [
-  { label: "1:1", width: 1, height: 1, sizes: ["992x992", "1408x1408", "1728x1728"] },
-  { label: "3:4", width: 3, height: 4, sizes: ["864x1152", "1248x1664", "1488x1984"] },
-  { label: "4:5", width: 4, height: 5, sizes: ["896x1120", "1280x1600", "1536x1920"] },
-  { label: "9:16", width: 9, height: 16, sizes: ["720x1280", "1008x1792", "1296x2304"] },
-  { label: "16:9", width: 16, height: 9, sizes: ["1280x720", "1792x1008", "2304x1296"] },
-  { label: "3:2", width: 3, height: 2, sizes: ["1248x832", "1728x1152", "2112x1408"] },
+  { label: "1:1", width: 1, height: 1, sizes: ["512x512", "1024x1024", "2048x2048"] },
+  { label: "4:3", width: 4, height: 3, sizes: ["608x448", "1216x896", "2400x1792"] },
+  { label: "3:4", width: 3, height: 4, sizes: ["448x608", "896x1216", "1792x2400"] },
+  { label: "3:2", width: 3, height: 2, sizes: ["640x416", "1280x832", "2528x1696"] },
+  { label: "2:3", width: 2, height: 3, sizes: ["416x640", "832x1280", "1696x2528"] },
+  { label: "16:9", width: 16, height: 9, sizes: ["704x384", "1376x768", "2752x1536"] },
+  { label: "9:16", width: 9, height: 16, sizes: ["384x704", "768x1376", "1536x2752"] },
 ] as const;
+
+/** 三档的语义名，UI 与默认值共用，避免「第几档」这种裸索引散落各处。 */
+export const SIZE_TIERS = ["快稿", "中档", "官方"] as const;
+/** 默认档位 = 中档。 */
+export const DEFAULT_TIER = 1;
 
 export type AspectRatio = (typeof ASPECT_RATIOS)[number];
 

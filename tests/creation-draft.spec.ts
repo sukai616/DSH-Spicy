@@ -1,6 +1,8 @@
 import { test, expect } from "vitest";
 import {
   ASPECT_RATIOS,
+  DEFAULT_TIER,
+  SIZE_TIERS,
   draftDefaults,
   generationPayload,
   normalizeSize,
@@ -226,9 +228,10 @@ test("every offered size belongs to exactly one aspect ratio, so the ratio is al
       expect(ratioForSize(size).label).toBe(ratio.label);
       expect(normalizeSize(ratio, size)).toBe(size);
       const [w = 0, h = 0] = size.split("x").map(Number);
-      // 工具 schema 只接受 256–4096 之间的 16 倍数。
-      expect(w % 16).toBe(0);
-      expect(h % 16).toBe(0);
+      // 必须是 32 的倍数：原生参考编辑（reference_mode=edit）硬性要求宽高都是 32 倍数，
+      // 只满足 16 倍数会让该功能在提交时报「需要 linear、32的倍数尺寸」。
+      expect(w % 32).toBe(0);
+      expect(h % 32).toBe(0);
       expect(w).toBeGreaterThanOrEqual(256);
       expect(h).toBeGreaterThanOrEqual(256);
       expect(w).toBeLessThanOrEqual(4096);
@@ -261,8 +264,11 @@ test("legacy sizes outside the ladder fall back to the nearest ratio instead of 
   expect(ratioForSize("512x512").label).toBe("1:1");
   expect(ratioForSize("2048x2048").label).toBe("1:1");
   expect(ratioForSize("2560x2560").label).toBe("1:1");
-  // 1024x1536 是 2:3（0.667），在 3:4（0.75）与 9:16（0.5625）之间，按对数距离归到 3:4。
-  expect(ratioForSize("1024x1536").label).toBe("3:4");
+  // 2:3 现在在官方七档里，1024x1536 精确命中它。
+  expect(ratioForSize("1024x1536").label).toBe("2:3");
+  expect(ratioForSize("1536x2048").label).toBe("3:4");
+  expect(ratioForSize("1024x1280").label).toBe("3:4");
+  expect(ratioForSize("1344x768").label).toBe("16:9");
 });
 
 test("reusing a job normalizes its historical size into a real ladder entry", () => {
@@ -272,4 +278,37 @@ test("reusing a job normalizes its historical size into a real ladder entry", ()
   const reused = reuseDraft(job, false);
   expect(reused.size).toBeDefined();
   expect(ratioForSize(reused.size!).sizes).toContain(reused.size!);
+});
+
+test("the top tier stays identical to the checkpoint's official aspect-ratio presets", () => {
+  // 官方值来自 ~/qwen-image-2.1-turbo/README.md 的 Supported Aspect Ratios。
+  // 这些数不是精确比例（16:9 实为 43:24），是 16 像素对齐的近似值，不要改成数学精确比例。
+  const official: Record<string, string> = {
+    "1:1": "2048x2048",
+    "4:3": "2400x1792",
+    "3:4": "1792x2400",
+    "3:2": "2528x1696",
+    "2:3": "1696x2528",
+    "16:9": "2752x1536",
+    "9:16": "1536x2752",
+  };
+  for (const [label, size] of Object.entries(official)) {
+    const ratio = ASPECT_RATIOS.find((r) => r.label === label);
+    expect(ratio, `缺少官方比例 ${label}`).toBeDefined();
+    expect(ratio!.sizes.at(-1)).toBe(size);
+  }
+  // 官方只有这七档，多一个少一个都算偏离预设。
+  expect(ASPECT_RATIOS).toHaveLength(7);
+});
+
+test("default size is the middle tier so a new draft does not start on a 40-minute render", () => {
+  expect(SIZE_TIERS[DEFAULT_TIER]).toBe("中档");
+  const ratio = ratioForSize(draftDefaults.size);
+  expect(ratio.sizes[DEFAULT_TIER]).toBe(draftDefaults.size);
+  // 每个比例的中档都必须真的存在，且面积明显小于官方档。
+  for (const r of ASPECT_RATIOS) {
+    const [mw = 0, mh = 0] = r.sizes[DEFAULT_TIER]!.split("x").map(Number);
+    const [ow = 0, oh = 0] = r.sizes.at(-1)!.split("x").map(Number);
+    expect(mw * mh).toBeLessThan(ow * oh);
+  }
 });

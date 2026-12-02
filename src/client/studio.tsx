@@ -36,6 +36,7 @@ const DRAFT = "qwen-studio-draft-v1",
 type Draft = import("./creation-draft.js").CreationDraft;
 import {
   ASPECT_RATIOS,
+  SIZE_TIERS,
   draftDefaults as defaults,
   generationPayload,
   normalizeSize,
@@ -664,12 +665,13 @@ export function Studio() {
                         value={draft.size}
                         onChange={(e) => update({ size: e.target.value })}
                       >
-                        {ratioForSize(draft.size).sizes.map((s) => {
+                        {ratioForSize(draft.size).sizes.map((s, tier) => {
                           const [w = 0, h = 0] = s.split("x").map(Number);
                           const mp = ((w * h) / 1e6).toFixed(2);
+                          const name = SIZE_TIERS[tier] ?? "";
                           return (
                             <option value={s} key={s}>
-                              {`${w} × ${h}　${mp}MP`}
+                              {`${name}　${w} × ${h}　${mp}MP`}
                             </option>
                           );
                         })}
