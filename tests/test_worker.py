@@ -40,7 +40,14 @@ class Tests(unittest.TestCase):
     def test_busy_cannot_unload_and_capacity(self):
         self.q.submit(self.payload());self.started.wait(1)
         for c in 'bcd':self.q.submit(self.payload(c*32))
-        with self.assertRaises(RuntimeError):self.q.submit(self.payload('e'*32))
+        # 队列容量已放开到 100：4 个任务不会触发上限，把 pending 顶到上限才应拒绝。
+        self.assertEqual(w.MAX_QUEUE, 100)
+        with self.q.lock:
+            saved, self.q.pending = self.q.pending, w.MAX_QUEUE
+        try:
+            with self.assertRaises(RuntimeError): self.q.submit(self.payload('e'*32))
+        finally:
+            with self.q.lock: self.q.pending = saved
         self.assertFalse(self.q.stop_if_idle());self.release.set();self.finished();self.assertTrue(self.q.stop_if_idle())
     def test_interrupted_record_becomes_failed(self):
         path=self.root/'images'/('c'*32)/'job.json';w.atomic_json(path,dict(id='c'*32,status='running'))

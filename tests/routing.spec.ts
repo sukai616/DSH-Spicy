@@ -15,7 +15,9 @@ test("one skill source supplies DSH catalog, trigger and invocable content", () 
   const skill = bundledImageSkill();
   expect(skill).toMatchObject({ name: "qwen-image", invocation: { modelInvocable: true, userInvocable: true } });
   expect(skill.description).toContain("qwen_generate_image");
-  expect(skill.whenToUse).toContain("仅写提示词");
+  // 默认直接出图，但仍必须保留「只要文字就不生成」这条边界。
+  expect(skill.whenToUse).toContain("只要提示词文字");
+  expect(skill.whenToUse).toContain("直接出图");
   expect(skill.content).toContain("qwen_image_status");
   expect(skill.description).toContain("qwen_image_import");
   expect(skill.content).toContain("搜索参考图 → 导入 → 图生图");

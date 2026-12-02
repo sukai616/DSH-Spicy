@@ -95,12 +95,12 @@ const output = {
 export function registerWorkspaceTools(ctx: Context, worker: Worker) {
   ctx.tools.register(defineTool({
     name: "qwen_image_import",
-    description: "Import a reference image, control image or mask into the Qwen Image resource library without generating or starting the model/SSH. Accepts exactly one public HTTP(S) image URL, absolute local file path, or real conversation image attachment reference. For web-reference img2img, first use available search/browser tools to find a suitable image and its direct image URL, then import it here; do not ask the user to open the gallery or run a downloader script. Returns the real 32-character id, dimensions and parameter name for qwen_generate_image and presets. PNG/JPEG/WebP up to 64MiB; rejects HTML pages, private-network URLs and unsupported files. Original files are unchanged; imported inputs are resources, not generated gallery works. Remote Qwen automatically synchronizes selected resources on generation.",
+    description: "Import a reference image, control image, mask or LoRA weight into the Qwen Image resource library without generating or starting the model/SSH. Use kind=lora with a local .safetensors path to add a LoRA the user supplied; it lands in the managed lora library and qwen_image_resources lists it immediately, so never guess a LoRA name or copy the file by hand. Accepts exactly one public HTTP(S) image URL, absolute local file path, or real conversation image attachment reference. For web-reference img2img, first use available search/browser tools to find a suitable image and its direct image URL, then import it here; do not ask the user to open the gallery or run a downloader script. Returns the real 32-character id, dimensions and parameter name for qwen_generate_image and presets. PNG/JPEG/WebP up to 64MiB; rejects HTML pages, private-network URLs and unsupported files. Original files are unchanged; imported inputs are resources, not generated gallery works. Remote Qwen automatically synchronizes selected resources on generation.",
     timeoutMs: 90000,
     parameters: {
-      kind: { type: "string", description: "source (default) for img2img/inpaint source; control for an actual structure/pose/edge image; mask for a white-redraw/black-keep mask. Import does not extract edges, pose or create a mask." },
+      kind: { type: "string", description: "source (default) for img2img/inpaint source; control for an actual structure/pose/edge image; mask for a white-redraw/black-keep mask; lora for a .safetensors weight (local path only, up to 2GB). Import does not extract edges, pose or create a mask." },
       url: { type: "string", description: "Public direct HTTP/HTTPS image URL, not a search-result page. Mutually exclusive with path and attachment. No login/cookies required; private/Tailscale URLs are rejected." },
-      path: { type: "string", description: "Existing absolute or ~/ image path on the DSH host (Mac), obtained from user context or actual file tools. Not a Windows server path; never guess. Mutually exclusive with url and attachment." },
+      path: { type: "string", description: "Existing absolute or ~/ path on the DSH host (Mac), obtained from user context or actual file tools. For kind=lora this must be the .safetensors file. Not a Windows server path; never guess. Mutually exclusive with url and attachment." },
       name: { type: "string", description: "Optional recognizable resource name, e.g. mountain-reference.jpg." },
       attachment: {
         type: "object", additionalProperties: false,
@@ -125,7 +125,7 @@ export function registerWorkspaceTools(ctx: Context, worker: Worker) {
         directory: config.localMfluxDirectory, python: config.pythonPath, signal: exec.signal,
         readAttachment: (ref, signal) => ctx.attachments.readImage(ref, signal),
       }));
-      const parameter = asset.kind === "control" ? "controlnet_image_id" : asset.kind === "mask" ? "mask_image_id" : "source_image_id";
+      const parameter = asset.kind === "control" ? "controlnet_image_id" : asset.kind === "mask" ? "mask_image_id" : asset.kind === "lora" ? "lora_paths" : "source_image_id";
       return { result: JSON.stringify({ ...asset, parameter, settings: { [parameter]: asset.id },
         note: "已导入资源库，尚未生图，也不覆盖面板草稿。用户要求生成时，把此 ID 与完整目标 prompt 交给 qwen_generate_image；不要把 URL、文件路径或附件哈希当图库 ID。" }) };
     },

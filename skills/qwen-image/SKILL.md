@@ -1,7 +1,7 @@
 ---
 name: qwen-image
 description: DSH 图像工作区：远程 Turbo 快速文生图用 image_mode=turbo，生图优先 qwen_generate_image，同步对话进度与图库；原生参考编辑用 reference_mode=edit；qwen_image_import 导入网址/本机文件/对话参考图，qwen_image_resources 查资源，qwen_image_presets 配置和保存整套预设，qwen_image_connection 实时切换本机/远程并设置空闲卸载；qwen_image_jobs 批量查队列、qwen_image_cancel 取消任务、qwen_image_gallery 只读检索图库、qwen_image_batch 批量提交、qwen_image_import_many 批量导入、qwen_image_export 复制导出、qwen_image_score 本地客观评分、qwen_image_reroll 按标记重投、`source_image_ids` 多图编辑。不改跑独立脚本。
-whenToUse: 实际生图、搜索参考图后图生图、按指令改图或换画风、导入图片、参考变体、局部重绘、配置 LoRA/控制图/蒙版/采样、保存或加载图像预设、切换本机或远程生图、调整空闲卸载时间、批量提交或导入、批量查任务/取消任务、按提示词或种子检索图库、导出任务文件、查询资源或已有结果时加载。仅写提示词、讨论方案、搜索已有图片时不自动生成。
+whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成海报、改成某风格、换背景、换装、指定姿势等）时加载并**直接出图**，参数只从插件真实资源与官方预设里选；也用于导入参考图或 LoRA、参考变体、局部重绘、配置 LoRA/控制图/蒙版/采样、保存或加载图像预设、切换本机或远程生图、调整空闲卸载时间、批量提交或导入、批量查任务/取消任务、按提示词或种子检索图库、导出任务文件、查询资源或已有结果。只有用户明确只要提示词文字、只讨论方案、或只想检索已有图片时不生成。
 ---
 
 # 图像：生成与任务恢复
@@ -59,11 +59,20 @@ whenToUse: 实际生图、搜索参考图后图生图、按指令改图或换画
 
 ## 配置与保存高级参数（不等于生成）
 
-先区分用户意图：只问说明就解释；只想配置或保存就用资源/预设工具，不调用生成。只有明确要求出图才调用 `qwen_generate_image`。
+**默认直接出图**：用户表达了生图意图（画/生成/来一张/配图/改成某风格/换背景等）就直接调用 `qwen_generate_image`，不要先反问参数、也不要用一段文字代替图片交付。只有这几种情况不生成：用户明确只想讨论方案或只要提示词文字；只想配置/保存预设；只是检索已有图片。
+
+**参数只能从插件里真实存在的选项挑**，不许编造：
+
+1. 先 `qwen_image_resources` 查真实 LoRA、资源 ID 与 `reference_edit.supported`；查不到的 LoRA 名字一律不许写进 `lora_paths`。
+2. 组合按本文「按意图选工作流」表照抄；表里没有的意图按「要不要锁身份」二分，不要自创组合。
+3. 比例与尺寸从官方七档里选（默认 3:4 中档 896×1216）；步数固定 8；guidance 固定 1；本机不传负向词。
+4. 用户直接给了参考图 / LoRA / 蒙版文件：**先导入再选**。图片用 `qwen_image_import`（kind=source/control/mask，url/path/attachment 三选一）；LoRA 用 `qwen_image_import(kind="lora", path=...)` 导入本机 `.safetensors`（≤2GB，落进 `assets/loras`，`qwen_image_resources` 立刻能列出），拿到真实 ID/路径后再传 `lora_paths`。
+5. 确实缺资源（LoRA 不在库里、后端不支持某模式）就明说缺什么、让用户提供或换方案，不要用别的参数凑一个看起来能跑的组合。
 
 | 需要完成的事 | 工具与操作 |
 | --- | --- |
 | 导入新参考图、控制图或蒙版 | `qwen_image_import`：url / path / attachment 三选一，返回真实 ID；不生图、不启动模型 |
+| 导入用户给的 LoRA 权重 | `qwen_image_import(kind="lora", path="~/x.safetensors")`：只收本机文件，≤2GB，返回 `lora_paths` 可用的路径 |
 | 查有哪些 LoRA、已导入图、蒙版 | `qwen_image_resources(kind, query)`；返回真实名称、来源、ID/路径，不加载模型 |
 | 看有哪些预设 | `qwen_image_presets(action="list")`，获取真实 ID 与 revision |
 | 取出某套参数继续调整 | `action="load", id`；检查 issues，取 settings，与用户要求合并 |

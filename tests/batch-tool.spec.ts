@@ -13,8 +13,10 @@ async function setup() {
     post: vi.fn(async (path: string, payload: any) => {
       if (payload.prompt.includes("fail")) throw Error("backend rejected");
       await mkdir(join(dir, "images", payload.id), { recursive: true });
+      // 强制串行后 slot() 等的是「队列里一个未完成任务都不剩」；测试里没有真实执行器，
+      // 所以这里直接写成终态，否则下一个任务会一直等这个永远不结束的 queued 任务。
       await writeFile(join(dir, "images", payload.id, "job.json"), JSON.stringify({
-        id: payload.id, prompt: payload.prompt, status: "queued", seed: payload.seed,
+        id: payload.id, prompt: payload.prompt, status: "complete", seed: payload.seed,
         width: payload.width, height: payload.height, steps: payload.steps, started_at: Date.now() / 1000,
       }));
       return { ok: true };
@@ -47,9 +49,31 @@ test("batch rejects invalid job counts and impossible parallelism", async () => 
   const f = await setup();
   try {
     await expect(f.run({ jobs: [] })).rejects.toThrow("1–10");
-    await expect(f.run({ jobs: [{ prompt: "ok" }], max_parallel: 5 })).rejects.toThrow("1–4");
+    // 本机强制串行，max_parallel 已不再接受；传了也不会放开并发。
+    const serial = await f.run({ jobs: [{ prompt: "ok", seed: 7 }, { prompt: "ok2", seed: 8 }] });
+    expect(serial.submitted).toBe(2);
     const invalid = await f.run({ jobs: [{ prompt: "ok", reference_mode: "edit" }] });
     expect(invalid.submitted).toBe(0);
     expect(invalid.failed[0].error).toContain("source_image_id");
   } finally { await rm(f.dir, { recursive: true, force: true }); }
 });
+
+test("the queue refuses to grow past 100 unfinished jobs", async () => {
+  const f = await setup();
+  try {
+    // 预置 100 个未完成任务，模拟队列已满；此时再提交应被容量上限挡住。
+    const { mkdir: mk } = await import("node:fs/promises");
+    await mk(join(f.dir, "images"), { recursive: true });
+    for (let i = 0; i < 100; i++) {
+      const id = i.toString(16).padStart(32, "0");
+      await mk(join(f.dir, "images", id), { recursive: true });
+      await writeFile(join(f.dir, "images", id, "job.json"), JSON.stringify({
+        id, prompt: "queued", status: "queued", seed: 1, width: 512, height: 512, steps: 8,
+        started_at: Date.now() / 1000,
+      }));
+    }
+    const result = await f.run({ jobs: [{ prompt: "overflow", seed: 9 }] });
+    expect(result.submitted).toBe(0);
+    expect(result.failed[0].error).toContain("队列已满");
+  } finally { await rm(f.dir, { recursive: true, force: true }); }
+}, 60000);

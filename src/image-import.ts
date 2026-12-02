@@ -100,9 +100,14 @@ async function* one(data: Uint8Array) { yield data; }
 /** Import into the same managed library as the file picker, without starting inference/SSH. */
 export async function importImage(args: ImageImportArgs, options: ImportOptions): Promise<InputAsset> {
   const kind = args.kind ?? "source";
-  if (!["source", "control", "mask"].includes(kind)) throw Error("图片用途必须为 source、control 或 mask");
+  // lora 走同一条导入通道：落盘到 <图库>/assets/loras/<sha256>.safetensors 并写同名 .json 元数据，
+  // 而 loraRoots() 第一项就是该目录，所以导入后 qwen_image_resources 立刻能列出它。
+  if (!["source", "control", "mask", "lora"].includes(kind)) throw Error("资源类型必须为 source、control、mask 或 lora");
   if ([args.url, args.path, args.attachment].filter(value => value !== undefined).length !== 1)
     throw Error("必须且只能提供 url、path、attachment 其中一项");
+  // LoRA 是模型权重，只能来自本机文件：URL 与对话附件都只承载图片，拒掉以免误用。
+  if (kind === "lora" && (args.url !== undefined || args.attachment !== undefined))
+    throw Error("LoRA 只能从本机文件导入（用 path）；url 与 attachment 仅用于图片");
   const signal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000);
   signal.throwIfAborted();
   const save = (name: string, data: AsyncIterable<Uint8Array>) => importAsset(options.directory, options.python, kind, args.name || name, data, signal);
@@ -112,12 +117,15 @@ export async function importImage(args: ImageImportArgs, options: ImportOptions)
   }
   if (args.path !== undefined) {
     const path = args.path.startsWith("~/") ? join(homedir(), args.path.slice(2)) : args.path;
-    if (!isAbsolute(path)) throw Error("本机图片需要绝对路径或 ~/ 路径；不要传服务器路径或 file:// 链接");
+    if (!isAbsolute(path)) throw Error("本机文件需要绝对路径或 ~/ 路径；不要传服务器路径或 file:// 链接");
     // Nonblocking open also avoids hanging on named pipes masquerading as image files.
     const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
     try {
       const info = await file.stat();
-      if (!info.isFile() || !info.size || info.size > limit) throw Error("请选择不超过64MiB的本机普通图片文件");
+      // LoRA 上限由 importAsset 按 2GB 判定，图片才是 64MiB。
+      const ceiling = kind === "lora" ? 2 * 1024 ** 3 : limit;
+      if (!info.isFile() || !info.size || info.size > ceiling)
+        throw Error(kind === "lora" ? "请选择不超过2GB的本机 LoRA 文件" : "请选择不超过64MiB的本机普通图片文件");
       const stream = file.createReadStream({ autoClose: false, signal });
       try { return await save(basename(path), stream); } finally { stream.destroy(); }
     } finally { await file.close(); }

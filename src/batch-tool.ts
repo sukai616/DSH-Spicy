@@ -17,13 +17,25 @@ const output = {
   render: (_args: unknown, value: { result: string }) => [{ type: "text" as const, text: value.result }],
 } as const;
 
-async function slot(dir: string, maxParallel: number, deadline: number) {
+/** 本机 24GB 统一内存装不下两个任务：并发会互抢内存卡在早期步数，所以强制串行。 */
+const MAX_PARALLEL = 1;
+/** 排队总容量（含正在跑的那一个）。超出直接拒绝，避免无限堆积把队列拖垮。 */
+const QUEUE_CAPACITY = 100;
+
+async function slot(dir: string, deadline: number) {
   for (;;) {
     const running = (await readJobs(dir)).filter(active).length;
-    if (running < maxParallel) return;
+    if (running < MAX_PARALLEL) return;
     if (Date.now() > deadline) throw Error("等待队列空位超时；已提交的任务保留，请用 qwen_image_jobs 查看");
     await wait(500);
   }
+}
+
+/** 队列已满立即拒绝：等到 deadline 才报错会让调用方白等几分钟，不如马上说清楚。 */
+async function reserve(dir: string) {
+  const pending = (await readJobs(dir)).filter(active).length;
+  if (pending >= QUEUE_CAPACITY)
+    throw Error(`队列已满（上限 ${QUEUE_CAPACITY} 个），请先用 qwen_image_jobs 查看或等待已有任务完成`);
 }
 
 async function visible(dir: string, id: string, deadline: number) {
@@ -36,7 +48,7 @@ async function visible(dir: string, id: string, deadline: number) {
 export function registerBatchTool(ctx: Context, worker: Worker) {
   ctx.tools.register(defineTool({
     name: "qwen_image_batch",
-    description: "Submit 1–10 independent Qwen image jobs in one call, then return their real task ids without waiting for pixels. Each job accepts the same parameters as qwen_generate_image. Submission auto-waves to the backend's 4-job admission limit; a failed job is reported per index and never stops the rest. This tool only submits: poll qwen_image_jobs / qwen_image_status for progress, and use qwen_image_gallery for lineage. Never invent ids, never retry accepted jobs automatically.",
+    description: "Submit 1–10 independent Qwen image jobs in one call, then return their real task ids without waiting for pixels. Each job accepts the same parameters as qwen_generate_image. Submission is strictly serial (this 24GB machine cannot hold two jobs at once, so parallel jobs would stall on memory) and the queue holds at most 100 unfinished jobs; a failed job is reported per index and never stops the rest. This tool only submits: poll qwen_image_jobs / qwen_image_status for progress, and use qwen_image_gallery for lineage. Never invent ids, never retry accepted jobs automatically.",
     timeoutMs: 900000,
     parameters: {
       jobs: {
@@ -49,19 +61,14 @@ export function registerBatchTool(ctx: Context, worker: Worker) {
           additionalProperties: false,
         },
       },
-      max_parallel: {
-        type: "integer",
-        description: "How many jobs may be active before the next submission, 1–4, default 4 (backend admission cap).",
-      },
     },
     output,
-    async execute({ jobs, max_parallel: maxParallel = 4 }, exec) {
+    async execute({ jobs }, exec) {
       if (!Array.isArray(jobs) || !jobs.length || jobs.length > 10) throw Error("jobs 需要 1–10 个独立任务");
-      if (!Number.isInteger(maxParallel) || maxParallel < 1 || maxParallel > 4) throw Error("max_parallel 需为 1–4");
-      // slot() 等的是「队列里未跑完的任务数 < maxParallel」，单个任务跑多久与此无关：
-      // 一小时的任务只要进了队列就不受这里约束。deadline 只兜住「一直排不上队」的情况，
-      // 按任务数放大即可，不需要猜单张耗时。
-      const dir = worker.directory(), deadline = Date.now() + jobs.length * 10 * 60 * 1000;
+      // 强制串行后 slot() 等的是「队列里一个任务都不剩」，所以等待时长直接受单张耗时支配：
+      // 官方档单张可达 35–40 分钟，前面还压着别的任务时更久。deadline 只兜住「一直排不上」，
+      // 按任务数与单张上限放大，不去猜精确值。
+      const dir = worker.directory(), deadline = Date.now() + (jobs.length + QUEUE_CAPACITY) * 10 * 60 * 1000;
       const accepted: Array<{ index: number; id: string; seed?: number }> = [];
       const failed: Array<{ index: number; error: string }> = [];
       for (const [index, raw] of jobs.entries()) {
@@ -70,7 +77,8 @@ export function registerBatchTool(ctx: Context, worker: Worker) {
         try {
           if (!args.prompt?.trim()) throw Error("prompt 不能为空");
           validateGeneration(args);
-          await slot(dir, maxParallel, deadline);
+          await reserve(dir);
+          await slot(dir, deadline);
           const id = newJobId();
           await recordInvocation(dir, `${exec.callId}:${index}`, args.prompt, id, undefined, exec.agent?.id ?? "");
           try {

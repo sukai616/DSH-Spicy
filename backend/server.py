@@ -186,6 +186,11 @@ def validate(data):
 class Cancelled(Exception): pass
 
 
+# 单进程只用一个 worker 线程：本机 24GB 统一内存装不下两个任务，并发会互抢内存卡在早期步数。
+# 队列容量单独放开到 100，提交进来后按顺序逐个跑完。
+MAX_QUEUE = 100
+
+
 class JobQueue:
     def __init__(self, root, runner):
         self.root, self.runner = Path(root).resolve(), runner
@@ -221,7 +226,7 @@ class JobQueue:
                 request = job.get('request', {k: job.get(k) for k in params})
                 if request != params: raise ValueError('任务ID已被其他参数使用')
                 return dict(job)
-            if self.closing or self.pending >= 4: raise RuntimeError('队列已满或服务正在退出，请稍后重试')
+            if self.closing or self.pending >= MAX_QUEUE: raise RuntimeError(f'队列已满（上限 {MAX_QUEUE} 个）或服务正在退出，请稍后重试')
             if params.get('lora_paths'):
                 try: setting = json.loads((self.root/'state/runtime-config.json').read_text())
                 except (OSError, ValueError): setting = {}

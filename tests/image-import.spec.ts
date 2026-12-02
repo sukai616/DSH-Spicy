@@ -117,3 +117,39 @@ test("Fake-IP proxy DNS is checked with HTTPS DNS without accepting private dest
     expect(network.calls).toHaveLength(before);
   } finally { await rm(f.directory, { recursive: true, force: true }); }
 });
+
+/** 最小可解析的 safetensors：8 字节头长度 + JSON 头 + 数据区。 */
+function safetensors(header: Record<string, unknown>, data = Buffer.alloc(64)) {
+  const json = Buffer.from(JSON.stringify(header), "utf8");
+  const size = Buffer.alloc(8);
+  size.writeBigUInt64LE(BigInt(json.length));
+  return Buffer.concat([size, json, data]);
+}
+
+test("lora import stores the weight in the managed library and rejects image-only inputs", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "qwen-lora-"));
+  try {
+    const file = join(dir, "my-style.safetensors");
+    await writeFile(file, safetensors({
+      "lora_A.weight": { dtype: "F32", shape: [4, 4], data_offsets: [0, 64] },
+    }));
+    const options = { directory: dir, python: process.execPath, readAttachment: async () => ({ data: new Uint8Array() }) };
+
+    const asset = await importImage({ kind: "lora", path: file }, options);
+    expect(asset.kind).toBe("lora");
+    expect(asset.id).toMatch(/^[a-f0-9]{64}$/);
+    // 必须落在 loraRoots() 会扫描的 assets/loras 下，否则 qwen_image_resources 看不到。
+    expect(asset.path).toContain(join("assets", "loras"));
+    expect(await readdir(join(dir, "assets", "loras"))).toEqual(
+      expect.arrayContaining([`${asset.id}.safetensors`, `${asset.id}.json`]),
+    );
+
+    // LoRA 是权重，不能从 URL 或对话附件导入。
+    await expect(importImage({ kind: "lora", url: "https://example.com/a.safetensors" }, options))
+      .rejects.toThrow("只能从本机文件导入");
+    // 非 safetensors 扩展名会被 importAsset 挡下。
+    const bad = join(dir, "notes.txt");
+    await writeFile(bad, "nope");
+    await expect(importImage({ kind: "lora", path: bad }, options)).rejects.toThrow("safetensors");
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
