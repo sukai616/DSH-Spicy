@@ -18,7 +18,7 @@
 | 生产分辨率 | 1536×2048 | 身份约 0.61，稳定高于 0.5，可直接定稿；显存峰值 33.7GB，24GB 机器注意 OOM |
 | 尺寸上限 | schema 256–4096、16 倍数 | 超出被拒绝；但画质收益在 **2560×2560** 封顶，再大只涨耗时与显存 |
 
-`--small-text-encoder` **不支持** `auto_mask` / `enhance_prompt` / `verify`（源码强制互斥），但参考图与 LoRA 完全可用。
+`small` 档（`small_text_encoder=True`）**不支持** `auto_mask` / `enhance_prompt` / `verify`（源码强制互斥），但参考图与 LoRA 完全可用；默认 `full` 没有这个限制。
 
 **生成必须串行，一次只跑一个。** 本机 24GB 统一内存装不下两个 edit（单张峰值约 13GB），并发会互相抢内存卡在早期步数——实测 4 个进程同时跑，两个卡在 2/8 步十几分钟不出图，看着像任务失败。这条**已在代码里强制**：服务端线程池固定 `max_workers=1`，`qwen_image_batch` 不再接受 `max_parallel`。队列容量上限 **100** 个未完成任务，满了立即拒绝并提示用 `qwen_image_jobs` 查看。要对比多个方案就一次性排进队列逐个跑，不要试图并发。
 
@@ -41,6 +41,7 @@
 | 精确服装 / 身材 | txt2img 或 `edit` | 主方案三件或全无 | 写进提示词 |
 | 改背景 / 道具 | `controlnet` + mask | 无 | 不重绘人脸 |
 | 多参考图 | `edit` | mva@0.6 + vnccs@0.5 | 脸图第一，全脱敏 |
+| 三视图锁身份+身材 | `edit` | 无（未实测） | `<image1>`/`<image2>`/`<image3>` = 正/侧/背；2–8 张；不能配 CN/蒙版 |
 
 **表里没有的意图**：按「要不要锁身份」二分——锁身份必须 `edit` 且不加风格 LoRA；不锁才用风格类。
 
@@ -65,7 +66,7 @@
 
 ```bash
 mflux-generate-qwen-2.1-edit \
-  --model ~/.dsh/qwen-studio/models/qwen-image-2.1 --quantize 8 --small-text-encoder \
+  --model ~/.dsh/qwen-studio/models/qwen-image-2.1 --quantize 8 \
   --image-paths <姿势图> <裁到只剩脸的正脸图> [可选: <身材/穿搭图>] \
   --prompt "Replace the pose of the woman in <image2> with the pose shown in <image1>. Keep her exact identity, face, hairstyle and skin tone from <image2>. <image1> only defines body position and limb placement - ignore its colored lines and joint dots entirely, do not copy its style. <姿势文字>. <服装>. Full body in frame head to toe. Plain warm grey studio wall, soft even lighting. One single photorealistic photograph." \
   --lora-paths mva-angles.safetensors vnccs-pose.safetensors consistency-lora.safetensors \
@@ -91,11 +92,34 @@ mflux-generate-qwen-2.1-edit \
 
 **稳定性**：温和姿势跨 seed 稳定（0.61–0.72）；极端姿势**必须带 consistency LoRA**，否则某个 seed 会崩到 0.038。
 
+## 路线一附：三视图锁身份 + 身材（起步配置，未实测）
+
+用正面、侧面、背面三张同角色图作为身份与体型参考。这是按 mflux 多图机制推出的起步配置，**本仓库尚无三视图的定量实测**（现有实测是「脸+身材+服装」三图，身份 0.509）；先小图验证再放大。
+
+```bash
+mflux-generate-qwen-2.1-edit \
+  --model ~/.dsh/qwen-studio/models/qwen-image-2.1 --quantize 8 \
+  --image-paths front.png side.png back.png \
+  --prompt "Keep the exact same face, hairstyle, body proportions and overall physique of the character shown in <image1>, <image2> and <image3>. <然后写姿势/场景/服装>. Full body in frame head to toe. One single photorealistic photograph." \
+  --steps 8 --seed <N> --width 512 --height 768 --output-resolution 512 \
+  --output out.png
+```
+
+| 约束 | 值 | 说明 |
+|---|---|---|
+| 参考图张数 | **2–8** | mflux 自身上限 10，但插件参数层限制 8 |
+| 引用格式 | `<image1>`…`<imageN>` | 带尖括号、无空格；mflux 会自动加同样格式的前缀 token |
+| CN / 蒙版 | **禁止同用** | `edit` 与 `controlnet_image_id` / `mask_image_id` 从参数层互斥 |
+| change_strength | 不传 | 原生参考编辑走完整采样 |
+| size | 32 的倍数 | edit 硬要求，默认 896×1216 |
+
+**风险**：三视图视角差异大时可能互相串味，不同参考图也会争夺「谁是主图」。建议先 512 宽小图试一张，确认脸与体型都对再放大；要更稳的身份锁定仍应训练角色 LoRA。
+
 ## 路线二：只要脸像
 
 ```bash
 mflux-generate-qwen-2.1-edit \
-  --model ... --quantize 8 --small-text-encoder \
+  --model ... --quantize 8 \
   --image-paths <裁到只剩脸> \
   --prompt "<姿势>. <服装>. <环境>" \
   --steps 8 --seed <N> --width 512 --height 768 --output-resolution 512

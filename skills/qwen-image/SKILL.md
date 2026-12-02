@@ -329,16 +329,31 @@ qwen_generate_image(controlnet_image_id=<线稿>, controlnet_strength=0.45~0.5, 
 
 ## 多图参考：source_image_ids
 
-Qwen 2.1 原生支持多图编辑（远程网关 2.17+）。`qwen_generate_image` 传：
+Qwen 2.1 原生支持多图编辑，**本机与配套远程网关都可用**。`qwen_generate_image` 传：
 - `reference_mode: "edit"`
-- `source_image_ids: [id1, id2, …]`（2–8 张已导入图片）
+- `source_image_ids: [id1, id2, …]`（**2–8 张**已导入图片。mflux 自身上限是 10，但插件参数层限制为 8，超了直接报错）
 - prompt 里用 `<image1>`、`<image2>` 明确指代，例如：
   「保持 <image1> 的人物身份和脸，换成 <image2> 的服装；姿势与机位沿用 <image1>。」
 
-不要同时传 `source_image_id`、`change_strength`、`mask_image_id` 或 `controlnet_image_id`。
-本机 MFLUX 不支持多图，会直接报错，不会偷偷退化成单图。创作页与预设已支持多图：第一张是主图，其余作为附加参考；导出预设会清空本机 ID，导入时按资源指纹重挂。
+**引用格式**：mflux 会按顺序给每张图自动加 `<image1>`…`<imageN>` 前缀 token。必须写带尖括号、**不带空格**的 `<image1>`；写成 `image 1` 只是普通文字，多图时容易指错。
+
+不要同时传 `source_image_id`、`change_strength`、`mask_image_id` 或 `controlnet_image_id`——`edit` 与结构控制/蒙版从参数层就互斥；想控姿势请把姿势图作为多图之一喂进来，不要在 edit 上叠加 ControlNet。
+
+**本机实现**：`source_image_ids[0]` 存为 `reference.png`，其余为 `reference_1.png`…`reference_N.png`，加载时全部作为 `image_paths` 传给 `QwenImage21Edit`，不会偷偷退化成单图。创作页与预设已支持多图：第一张是主图，其余作为附加参考；导出预设会清空本机 ID，导入时按资源指纹重挂。
 
 通用多图操作示例见 [多图编辑](../../docs/recipes/garment-swap-v1.md)。不同参考图可能互相影响；先明确每张图负责的主体、物品或风格，并检查输出，不承诺固定成功率。参考图宽高比不同时可能中心裁切，注意边缘内容。
+
+### 三视图锁身份 + 身材（起步配置，未做定量实测）
+
+用正面、侧面、背面三张同角色图作为身份与体型参考：
+
+1. 三张图先各用 `qwen_image_import(kind="source", path=...)` 导入，拿到真实 ID。
+2. `qwen_generate_image` 传 `source_image_ids=[正面, 侧面, 背面]`、`reference_mode="edit"`、`scheduler="linear"`，size 用 32 的倍数（默认 `896x1216`）。
+3. prompt 明确写三张图的角色归属与要锁的维度，例如：
+   「保持 <image1>、<image2>、<image3> 中同一角色的脸、发型、身体比例与整体体型完全一致；<然后写想要的姿势/场景/服装>」
+4. 不要再传 `controlnet_image_id` / `mask_image_id` / `change_strength`。
+
+**注意**：这是按机制推出的起步配置，本仓库**尚无三视图的定量实测**（现有实测是「脸+身材+服装」三图，身份 0.509）。三视图可能因视角差异互相串味，建议先小图试一张确认再放大；要更稳的身份锁定仍应训练角色 LoRA。
 
 ## 标准评测栈（本地脚本）
 
