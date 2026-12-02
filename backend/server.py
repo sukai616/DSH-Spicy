@@ -361,8 +361,12 @@ ENGINE_KEY = None
 QUEUE = None
 
 def text_encoder_mode(job):
-    """这台机器要加载哪一档文本编码器。edit 必须有视觉编码器，永远 full。"""
-    if job.get('reference_mode') == 'edit': return 'full'
+    """这台机器要加载哪一档文本编码器。
+
+    small 自带 12 层视觉塔，edit 的多图参考可以直接用它；只有 auto_mask /
+    enhance_prompt / verify / rewrite_prompt 这些 Qwen3-VL 聊天能力才必须 full
+    （mflux 会在采样前拒绝）。所以这里只按任务请求返回，不再把 edit 写死成 full。
+    """
     mode = job.get('text_encoder', 'full')
     if mode in ('full', 'small'): return mode
     return 'small' if os.environ.get('QWEN_SMALL_TEXT_ENCODER', '0') != '0' else 'full'
