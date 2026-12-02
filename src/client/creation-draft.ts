@@ -39,7 +39,7 @@ export const draftDefaults: CreationDraft = {
   negativePrompt: "",
   guidance: 1,
   scheduler: "linear",
-  size: "1536x2048",
+  size: "1248x1664",
   steps: 8,
   seed: "",
   sourceId: "",
@@ -61,6 +61,52 @@ export const draftDefaults: CreationDraft = {
 };
 export const controlled = (draft: CreationDraft) =>
   Boolean(draft.controlEnabled || draft.maskEnabled);
+
+/**
+ * 画面比例是必选项，每个比例自带一组尺寸阶梯。
+ * 比例与尺寸不是两个独立参数：尺寸必须落在所选比例的阶梯里，
+ * 否则会出现「选了尺寸但没有任何比例高亮」的空状态。
+ * 阶梯内的尺寸都是 16 的倍数、且不超过 4096（工具 schema 上限）。
+ */
+export const ASPECT_RATIOS = [
+  { label: "1:1", width: 1, height: 1, sizes: ["992x992", "1408x1408", "1728x1728"] },
+  { label: "3:4", width: 3, height: 4, sizes: ["864x1152", "1248x1664", "1488x1984"] },
+  { label: "4:5", width: 4, height: 5, sizes: ["896x1120", "1280x1600", "1536x1920"] },
+  { label: "9:16", width: 9, height: 16, sizes: ["720x1280", "1008x1792", "1296x2304"] },
+  { label: "16:9", width: 16, height: 9, sizes: ["1280x720", "1792x1008", "2304x1296"] },
+  { label: "3:2", width: 3, height: 2, sizes: ["1248x832", "1728x1152", "2112x1408"] },
+] as const;
+
+export type AspectRatio = (typeof ASPECT_RATIOS)[number];
+
+/** 旧草稿与复用任务里可能出现历史尺寸，按最接近的宽高比归类，保证永远有一个比例被选中。 */
+export function ratioForSize(size: string): AspectRatio {
+  const [w = 0, h = 0] = size.split("x").map(Number);
+  if (!(w > 0) || !(h > 0)) return ASPECT_RATIOS[0];
+  const target = w / h;
+  return ASPECT_RATIOS.reduce((best, next) =>
+    Math.abs(Math.log(next.width / next.height / target)) <
+    Math.abs(Math.log(best.width / best.height / target))
+      ? next
+      : best,
+  );
+}
+
+/** 切比例时保留当前档位：在同序号阶梯里取对应尺寸，越界则退回该比例最大档。 */
+export function sizeForRatio(ratio: AspectRatio, current: string): string {
+  const tiers = ratioForSize(current).sizes as readonly string[];
+  const index = tiers.indexOf(current);
+  const clamped = Math.min(Math.max(index, 0), ratio.sizes.length - 1);
+  // 阶梯在 ASPECT_RATIOS 里是字面量，clamped 一定落在有效区间内。
+  return ratio.sizes[clamped]!;
+}
+
+/** 尺寸是否属于该比例的阶梯。是则原样返回，否则按档位换算，避免出现非法组合。 */
+export function normalizeSize(ratio: AspectRatio, size: string): string {
+  return (ratio.sizes as readonly string[]).includes(size)
+    ? size
+    : sizeForRatio(ratio, size);
+}
 export function generationPayload(
   draft: CreationDraft,
   remote: boolean,
@@ -217,7 +263,10 @@ export function reuseDraft(
     guidance: job.guidance ?? 1,
     scheduler: job.scheduler ?? "linear",
     missingResources: {},
-    size: `${job.width}x${job.height}`,
+    size: normalizeSize(
+      ratioForSize(`${job.width}x${job.height}`),
+      `${job.width}x${job.height}`,
+    ),
     steps: job.steps,
     seed: String(job.seed),
     sourceId: asReference

@@ -1,8 +1,12 @@
 import { test, expect } from "vitest";
 import {
+  ASPECT_RATIOS,
   draftDefaults,
   generationPayload,
+  normalizeSize,
+  ratioForSize,
   reuseDraft,
+  sizeForRatio,
 } from "../src/client/creation-draft.js";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -213,4 +217,59 @@ test("advanced settings expose the multi-reference picker only in native edit mo
     draft: { ...base, sourceId: "a".repeat(32), referenceMode: "variation" as const },
   }));
   expect(variation).not.toContain("多图参考");
+});
+
+test("every offered size belongs to exactly one aspect ratio, so the ratio is always selected", () => {
+  for (const ratio of ASPECT_RATIOS) {
+    for (const size of ratio.sizes) {
+      // 尺寸必须落在自己比例的阶梯里，且归一化不改变它。
+      expect(ratioForSize(size).label).toBe(ratio.label);
+      expect(normalizeSize(ratio, size)).toBe(size);
+      const [w = 0, h = 0] = size.split("x").map(Number);
+      // 工具 schema 只接受 256–4096 之间的 16 倍数。
+      expect(w % 16).toBe(0);
+      expect(h % 16).toBe(0);
+      expect(w).toBeGreaterThanOrEqual(256);
+      expect(h).toBeGreaterThanOrEqual(256);
+      expect(w).toBeLessThanOrEqual(4096);
+      expect(h).toBeLessThanOrEqual(4096);
+    }
+  }
+});
+
+test("switching aspect ratio keeps the tier and never leaves the size outside the ratio", () => {
+  for (const ratio of ASPECT_RATIOS) {
+    for (const other of ASPECT_RATIOS) {
+      for (const size of ratio.sizes) {
+        const next = normalizeSize(other, size);
+        expect(other.sizes).toContain(next);
+        expect(ratioForSize(next).label).toBe(other.label);
+      }
+    }
+  }
+});
+
+test("legacy sizes outside the ladder fall back to the nearest ratio instead of clearing every button", () => {
+  // 旧草稿与历史任务里可能出现这些尺寸，以前会让所有比例按钮都不高亮。
+  const legacy = ["512x512", "1024x1536", "1024x1792", "2048x2048", "2560x2560", "1536x2048", "1344x768"];
+  for (const size of legacy) {
+    const ratio = ratioForSize(size);
+    const normalized = normalizeSize(ratio, size);
+    expect(ratio.sizes).toContain(normalized);
+    expect(ratioForSize(normalized).label).toBe(ratio.label);
+  }
+  expect(ratioForSize("512x512").label).toBe("1:1");
+  expect(ratioForSize("2048x2048").label).toBe("1:1");
+  expect(ratioForSize("2560x2560").label).toBe("1:1");
+  // 1024x1536 是 2:3（0.667），在 3:4（0.75）与 9:16（0.5625）之间，按对数距离归到 3:4。
+  expect(ratioForSize("1024x1536").label).toBe("3:4");
+});
+
+test("reusing a job normalizes its historical size into a real ladder entry", () => {
+  const job = {
+    ...({ width: 1024, height: 1536, prompt: "p", seed: 1, steps: 8 } as never),
+  } as never;
+  const reused = reuseDraft(job, false);
+  expect(reused.size).toBeDefined();
+  expect(ratioForSize(reused.size!).sizes).toContain(reused.size!);
 });

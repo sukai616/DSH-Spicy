@@ -35,8 +35,11 @@ const DRAFT = "qwen-studio-draft-v1",
   RECEIPT = "qwen-studio-submission-v1";
 type Draft = import("./creation-draft.js").CreationDraft;
 import {
+  ASPECT_RATIOS,
   draftDefaults as defaults,
   generationPayload,
+  normalizeSize,
+  ratioForSize,
   reuseDraft,
 } from "./creation-draft.js";
 /** Turbo 蒸馏权重的设计采样点；本机只有 Turbo，步数不可调。 */
@@ -63,6 +66,8 @@ function readDraft(): Draft {
     // （runs without CFG）。旧草稿里残留的 base 参数在这里归正，免得提交后才报错。
     if (merged.guidance !== 1) merged.guidance = 1;
     if (merged.negativePrompt) merged.negativePrompt = "";
+    // 旧草稿可能存着不在任何比例阶梯里的历史尺寸，归一到当前比例的合法档位。
+    merged.size = normalizeSize(ratioForSize(merged.size), merged.size);
     return merged;
   } catch {
     return defaults;
@@ -621,25 +626,24 @@ export function Studio() {
               <div className="q2-options">
                 <div className="q2-option-label">画面比例</div>
                 <div className="q2-presets" aria-label="画面比例">
-                  {[
-                    ["1024x1024", "1:1"],
-                    ["1536x2048", "3:4"],
-                    ["1024x1280", "4:5"],
-                    ["768x1344", "9:16"],
-                    ["1344x768", "16:9"],
-                    ["1216x832", "3:2"],
-                  ].map(([size, label]) => (
-                    <button
-                      aria-pressed={
-                        draft.size === size ||
-                        (label === "1:1" && draft.size === "512x512")
-                      }
-                      onClick={() => update({ size: size! })}
-                      key={size}
-                    >
-                      {label}
-                    </button>
-                  ))}
+                  {ASPECT_RATIOS.map((ratio) => {
+                    const current = ratioForSize(draft.size);
+                    const active = current.label === ratio.label;
+                    return (
+                      <button
+                        aria-pressed={active}
+                        // 切比例时把尺寸一起搬到该比例的阶梯上，两个控件永远同步。
+                        onClick={() =>
+                          update({
+                            size: normalizeSize(ratio, draft.size),
+                          })
+                        }
+                        key={ratio.label}
+                      >
+                        {ratio.label}
+                      </button>
+                    );
+                  })}
                 </div>
                 <section className="q2-advanced" aria-label="生成参数">
                   <div className="q2-parameter-heading">
@@ -660,19 +664,7 @@ export function Studio() {
                         value={draft.size}
                         onChange={(e) => update({ size: e.target.value })}
                       >
-                        {[
-                          "512x512",
-                          "768x1344",
-                          "1024x1024",
-                          "1024x1280",
-                          "1024x1536",
-                          "1024x1792",
-                          "1216x832",
-                          "1344x768",
-                          "1536x2048",
-                          "2048x2048",
-                          "2560x2560",
-                        ].map((s) => {
+                        {ratioForSize(draft.size).sizes.map((s) => {
                           const [w = 0, h = 0] = s.split("x").map(Number);
                           const mp = ((w * h) / 1e6).toFixed(2);
                           return (
