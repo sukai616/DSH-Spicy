@@ -223,8 +223,8 @@ export function PresetBar({
         <details>
           <summary>管理</summary>
           <div className="q2-preset-manage">
+            <div className="q2-preset-manage-head">预设名称</div>
             <label>
-              预设名称
               <input
                 aria-label="预设新名称"
                 value={name}
