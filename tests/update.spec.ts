@@ -48,9 +48,12 @@ test('unsafe linked archive rejected before install',async()=>{
 test('worker maintenance blocks upload races and new generation after package replacement',async()=>{
  const {Worker}=await import('../src/worker.js');
  vi.stubGlobal('fetch',vi.fn(async()=>{throw Error('offline');}));
- const worker=new Worker(()=>({connectionMode:'local'}));
+ // 必须指向临时目录：不给 localMfluxDirectory 时会回落到真实的 ~/.dsh/qwen-studio，
+ // 测试就会读到用户实际的收藏记录，把环境状态混进断言里。
+ const home=await mkdtemp(join(tmpdir(),'qwen-maintenance-'));
+ const worker=new Worker(()=>({connectionMode:'local',localMfluxDirectory:home}));
  let release!:()=>void;const task=worker.withActivity(()=>new Promise<void>(r=>{release=r;}));
- try{await expect(worker.withMaintenance(async()=>{})).rejects.toThrow('延后');release();await task;await worker.withMaintenance(async()=>{});await expect(worker.withActivity(async()=>{})).rejects.toThrow('手动重启');await expect(worker.post('/v1/jobs',{},true)).rejects.toThrow('手动重启');}finally{await worker.dispose();vi.unstubAllGlobals();}
+ try{await expect(worker.withMaintenance(async()=>{})).rejects.toThrow('延后');release();await task;await worker.withMaintenance(async()=>{});await expect(worker.withActivity(async()=>{})).rejects.toThrow('手动重启');await expect(worker.post('/v1/jobs',{},true)).rejects.toThrow('手动重启');}finally{await worker.dispose();vi.unstubAllGlobals();await rm(home,{recursive:true,force:true});}
 });
 
 test('native pnpm links stay updateable while external development links are left untouched',async()=>{
