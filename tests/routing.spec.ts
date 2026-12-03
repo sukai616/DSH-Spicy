@@ -145,7 +145,10 @@ test("the skill tells the agent how to detect a stale session tool table", () =>
   expect(skill.content).toContain("不要把具体的身形/衣着/姿势描述写进分组模板");
   // 读图必须给可执行步骤，否则 Agent 会自称看不见并开始猜
   expect(skill.content).toContain("不要说自己看不见");
-  expect(skill.content).toContain("看不到内容时禁止猜");
+  expect(skill.content).toContain("不能写「这类图通常是什么」");
+  // 泛化描述会压过参考图 —— 这是跨所有 role 的原则，不只姿势
+  expect(skill.content).toContain("等 于主动放弃参考图的信息".replace(" ", ""));
+  expect(skill.content).toContain("无法观察时的正确处置");
   // 「快速验证」不等于随便跑一张
   expect(skill.content).toContain("「快速验证」是什么意思");
 });
