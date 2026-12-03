@@ -103,13 +103,17 @@ whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成
 
 `qwen_image_cast(action="resolve")` 会返回每张图的 `kind`、`width`×`height`、`tags`，但**不会告诉你画面里有什么**——尺寸和用途标签替代不了读图。
 
-**怎么读图（不要说自己看不见）**：把资源图 `assets/images/<id>/image.png` 复制到 /tmp，再用 `read_image` 打开。这是必做步骤，不是可选项：
+**怎么读图（不要说自己看不见）**：把资源图复制到 `/tmp` 再读，**不要直接读 `~/.dsh/` 下的原路径**：
 
 ```bash
 mkdir -p /tmp/qwen-refs
-cp ~/.dsh/qwen-studio/assets/images/<assetId>/image.png /tmp/qwen-refs/<role>-<名字>.png
-# 然后对每个文件调用 read_image
+cp ~/.dsh/qwen-studio/assets/images/<assetId>/image.png /tmp/qwen-refs/<role>-<name>.png
+# 然后对 /tmp/qwen-refs/*.png 调用 read_image
 ```
+
+**为什么必须先复制**：宿主的工作区沙箱只放行「当前工作区 + 临时目录」。`~/.dsh/qwen-studio/assets/...` 在工作区之外，`read_image` 会返回一个**看起来像权限/私有 Bot 的错误**（例如 `xx is a private Bot, and other Bots cannot reach its files`）。那不是图坏了，也不是你没有视觉能力——**是路径被拦了**。换成 `/tmp/...` 就能正常读出内容。
+
+所以：看到这个报错时，**不要下结论说"我看不了图"**，先 `cp` 到 `/tmp` 再试。同一张图在 `/tmp` 下读出来是正常的。
 
 **读图后必须写「这张图里实际是什么」，不能写「这类图通常是什么」**。
 
