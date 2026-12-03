@@ -23,11 +23,12 @@ whenToUse: 安装或升级创作插件、准备图像模型、配置 GPU 或 SSH
 
 ### 1. 安装插件（本分叉没有公开市场和 Release）
 
-- **开发/本机使用（推荐）**：在 profile 的 `package.json` 里把依赖写成 `"dsh-qwen-mlx-studio": "link:<源码仓库绝对路径>"`，在源码仓库执行 `npm run build`，重启 DSH。`skills/`、`docs/`、`backend/` 改动即时可见，`lib/` 需要重新构建。这种安装**不会被内置更新器覆盖**。
-- **分发 tgz**：在源码仓库 `npm pack` 得到包后，校验自己记录的 SHA256，再在 profile 里依赖 `file:<tgz 绝对路径>` 并 `pnpm install`；桌面 profile 不要用 `dsh plugin` 子命令。tgz 安装的更新器只认 `sukai616/DSH-Spicy` 的 Release，而该仓库目前没有发布版，所以不会有可安装的更新；若将来发布，再按 `AGENTS.md` 的更新章节处理。
-- **不要**把上游的市场索引或 Release 当成本分叉的安装来源：那会装进另一个包，覆盖本分叉的 Turbo 默认值和图库时间轴。
-- 桌面 Agent 可用宿主 `plugin_manager`：先 `list_bundles` 查包名，再用 `install_bundle` 安装已校验的本地 tgz，随后在**当前会话**检查创作工具是否已注册；没有就按 `qwen-image` 技能的“先确认工具在不在”处理（新建会话）。
-- 保留旧连接、模型、预设、图库与附件；失败时回退到上一个依赖写法。详细顺序见 `AGENTS.md`。
+完整步骤只在 `AGENTS.md` 的“安装”一节维护（避免两处各写一遍而漂移），这里只留判断要点：
+
+- **推荐 `link:` 开发链接**（`"dsh-qwen-mlx-studio": "link:<源码仓库绝对路径>"`，源码仓库先 `npm run build`，再重启 DSH）；换机器或备份才用自己 `npm pack` 出的 tgz（`file:<绝对路径>` + `pnpm install`）。桌面 profile 不要用 `dsh plugin` 子命令。
+- **不要**用上游的市场索引或 Release：那是另一个包，会覆盖本分叉的默认值和图库时间轴。
+- 桌面 Agent 可用宿主 `plugin_manager`（`list_bundles` 查包名，`install_bundle` 装已校验的本地 tgz）；安装后在**当前会话**检查工具是否已注册，没有就按 `qwen-image` 的“先确认工具在不在”处理。
+- 保留旧连接、模型、预设、图库与附件；失败时回退到上一个依赖写法。
 
 ### 2. Apple Silicon 本机（主线）
 
@@ -50,4 +51,4 @@ whenToUse: 安装或升级创作插件、准备图像模型、配置 GPU 或 SSH
 
 排查按「profile → 连接 → 权重/节点 → 任务」逐层定位。共享 GPU 时串行提交，不通过另一个后端重复生成。已有可用部署且用户允许复用时，保留原配置，并说明哪些组件沿用、哪些由本次安装。保留私有配置，只报告所需且已脱敏的状态。
 
-日常使用读 `studio-creation` 或 `qwen-image`。已部署环境只调整本次所需设置。
+日常出图读 `qwen-image`。已部署环境只调整本次所需设置。

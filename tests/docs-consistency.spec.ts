@@ -15,7 +15,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 const list = (dir: string) => readdirSync(join(root, dir)).filter((n) => n.endsWith(".md")).map((n) => `${dir}/${n}`);
 
-const skillNames = ["qwen-image", "qwen-image-refs", "qwen-image-cast", "qwen-image-craft", "qwen-image-comic", "studio-creation", "studio-model-setup"];
+const skillNames = ["qwen-image", "qwen-image-refs", "qwen-image-cast", "qwen-image-craft", "qwen-image-comic", "studio-model-setup"];
 const skillFiles = skillNames.map((n) => `skills/${n}/SKILL.md`);
 const docFiles = [
   "README.md", "README.en.md", "AGENTS.md", "FORK.md",
@@ -47,7 +47,7 @@ describe("defaults and limits", () => {
   test("documented defaults equal the payload defaults", () => {
     const payload = generationPayload({ prompt: "x" }, "id");
     expect([payload.width, payload.height, payload.steps]).toEqual([896, 1216, 8]);
-    for (const file of ["README.md", "AGENTS.md", "skills/qwen-image/SKILL.md", "skills/studio-creation/SKILL.md"])
+    for (const file of ["README.md", "AGENTS.md", "skills/qwen-image/SKILL.md"])
       expect(read(file), file).toContain("896×1216");
   });
 
@@ -55,7 +55,7 @@ describe("defaults and limits", () => {
     // batch-tool.ts 依赖宿主包，这里直接读源码里的常量。
     expect(read("src/batch-tool.ts")).toMatch(/export const MAX_JOBS = 100;/);
     expect(read("docs/TOOLS.md")).toContain("1–100");
-    expect(read("skills/studio-creation/SKILL.md")).toContain("100");
+    expect(read("skills/qwen-image/SKILL.md")).toContain("1–100");
     expect(read("backend/server.py")).toContain("MAX_QUEUE = 100");
   });
 
@@ -137,6 +137,11 @@ describe("links and provenance", () => {
       expect(read(file), file).toContain("本分叉");
   });
 
+  test("maintainer-only notes live in AGENTS.md, not in the agent-facing skills", () => {
+    expect(read("AGENTS.md")).toContain("技能维护约定");
+    expect(read("docs/recipes/workflow-routing-v1.md")).toContain("## 降级链路");
+  });
+
   test("a new changelog section exists for the current version", () => {
     const version = JSON.parse(read("package.json")).version;
     expect(read("CHANGELOG.md")).toMatch(new RegExp(`^## ${version.replaceAll(".", "\\.")} `, "m"));
@@ -169,7 +174,6 @@ describe("skills stay short and free of experiment logs", () => {
     expect(bundledSkill("qwen-image-cast").content.length).toBeLessThan(6000);
     // 分格叙事手册按方案要求控制在 6000 字符以内
     expect(bundledSkill("qwen-image-comic").content.length).toBeLessThan(6000);
-    expect(bundledSkill("studio-creation").content.length).toBeLessThan(6000);
     expect(bundledSkill("studio-model-setup").content.length).toBeLessThan(12000);
   });
 

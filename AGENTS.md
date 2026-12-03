@@ -14,7 +14,7 @@
 ## 模型和创作任务
 
 - **安装者**先加载 [studio-model-setup](skills/studio-model-setup/SKILL.md)。按设备走 [Mac 图像](docs/SETUP.md)、[本机或远程 CUDA 图像](docs/REMOTE.md)。
-- **创作 Agent** 先看 [studio-creation](skills/studio-creation/SKILL.md)，工具与参数看 [qwen-image](skills/qwen-image/SKILL.md)，参考图与读图看 [qwen-image-refs](skills/qwen-image-refs/SKILL.md)，分组看 [qwen-image-cast](skills/qwen-image-cast/SKILL.md)，姿势/身形/ControlNet 细节看 [qwen-image-craft](skills/qwen-image-craft/SKILL.md)，漫画/分格序列看 [qwen-image-comic](skills/qwen-image-comic/SKILL.md)。
+- **创作 Agent** 工具、参数和出图路线看 [qwen-image](skills/qwen-image/SKILL.md)，参考图与读图看 [qwen-image-refs](skills/qwen-image-refs/SKILL.md)，分组看 [qwen-image-cast](skills/qwen-image-cast/SKILL.md)，姿势/身形/ControlNet 细节看 [qwen-image-craft](skills/qwen-image-craft/SKILL.md)，漫画/分格序列看 [qwen-image-comic](skills/qwen-image-comic/SKILL.md)。
 - **验收**先读连接和模型清单，再做用户要求的实际出图。分别报告界面/工具、模型文件、真实生成的状态。图片任务用图片 ID 恢复。
 
 ## 先确认环境，保留已有数据
@@ -65,7 +65,7 @@
 
 ## 在会话里工作：优先使用官方注册工具
 
-启用后自动注册七个技能，无需复制技能目录：`qwen-image`（工具与参数的判断正本）、`qwen-image-refs`（读图、搜图、导入）、`qwen-image-cast`（固定角色分组）、`qwen-image-craft`（姿势/身形/ControlNet/评测）、`qwen-image-comic`（分格叙事/漫画序列）、`studio-creation`（路线选择）、`studio-model-setup`（安装部署）。除 `qwen-image` 外都是按需加载，核心规则仍在 `qwen-image`。`qwen-image-comic` 里的五条路径**本机零实测**，按要求必须先跑小样再承诺整篇。工作流的完整参数说明见 [skills/qwen-image/SKILL.md](skills/qwen-image/SKILL.md)。共注册 15 个工具，分组与边界见 [docs/TOOLS.md](docs/TOOLS.md)；下面是出图最常用的六个：
+启用后自动注册六个技能，无需复制技能目录：`qwen-image`（工具与参数的判断正本）、`qwen-image-refs`（读图、搜图、导入）、`qwen-image-cast`（固定角色分组）、`qwen-image-craft`（姿势/身形/ControlNet/评测）、`qwen-image-comic`（分格叙事/漫画序列）、`studio-model-setup`（安装部署）。除 `qwen-image` 外都是按需加载，核心规则仍在 `qwen-image`。`qwen-image-comic` 的一致性做法本机尚未验证，技能里已逐条标注，验证实验见 `docs/tests/comic-experiments-runbook.md`。工作流的完整参数说明见 [skills/qwen-image/SKILL.md](skills/qwen-image/SKILL.md)。共注册 15 个工具，分组与边界见 [docs/TOOLS.md](docs/TOOLS.md)；下面是出图最常用的六个：
 
 1. `qwen_image_connection`：读取运行位置和空闲时间；用户要求时实时切换。生成中不切换，不擅自跨后端重试。
 2. `qwen_image_resources`：查询真实 LoRA、输入图片和 `reference_edit.supported`。不要猜路径/资源 ID。
@@ -121,6 +121,11 @@
 - 仓库路径被移动或删除，插件立即失效；换机器或发布分发时仍用 tgz。
 - 回滚：把依赖改回 `file:<tgz 绝对路径>` 后 `pnpm install`。
 - 桌面 profile 不要用 `dsh plugin` 子命令，只能改 `package.json` + `pnpm install`。
+
+**技能维护约定**（给维护者，不写进技能正文）：
+- 技能里带 `<!-- rule: … -->` 标记的是硬规则，`tests/skill-rules.spec.ts` 按标记和关键词检查：措辞可以改写、压缩，不能删规则本身。
+- 意图分流、LoRA 组合和参数真值只在 `skills/qwen-image/SKILL.md` 维护，`docs/recipes/workflow-routing-v1.md` 放命令骨架与实测数据；两边各写一遍会漂移。
+- 规则要标明适用范围（本机 MLX 模式 / 远程模式）；“实测”只用于本机实测过的内容，其余写“推断”或“未验证”。
 
 `npm run check`、`npm run check:privacy`、`npm run check:package`。源码测试需要 Python 3.10+ 并带 Pillow、numpy、aiohttp，用 `QWEN_TEST_PYTHON=<解释器路径>` 指定（`npm run test:worker` 里的网关测试需要 aiohttp）。隐私检查只允许标准网络校验范围/测试保留地址，不允许个人目录、私有部署 IP 或令牌。使用 `QWEN_PRIVATE_MARKERS` 环境变量做本机额外扫描，绝不把真实标记写进源码或日志。提交前检查 git diff；CI 不加载模型、不开 SSH、不运行 GPU 推理。
 

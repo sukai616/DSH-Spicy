@@ -12,7 +12,7 @@ const rules: Record<string, { skill: string; tokens: string[] }> = {
   "tool-presence": { skill: "qwen-image", tokens: ["会话创建时固定", "api/qwen-studio/state", "需新建会话", "降级链路"] },
   "no-silent-reroute": { skill: "qwen-image", tokens: ["不要**静默**改跑脚本", "image_mode"] },
   "pose-text-matches-skeleton": { skill: "qwen-image", tokens: ["<image1>", "骨架"] },
-  "read-images": { skill: "qwen-image", tokens: ["private Bot", "read_image", "qwen-image-refs"] },
+  "read-images": { skill: "qwen-image", tokens: ["private Bot", "read_image", "先复制", "danger-full-access", "qwen-image-refs", "does not declare image input", "不要自行断言"] },
   "import-flow": { skill: "qwen-image", tokens: ["qwen_image_import", "reference_edit.supported", "qwen-image-refs"] },
   "cast-template-boundary": { skill: "qwen-image", tokens: ["{{face}}", "extra=", "qwen-image-cast"] },
 };
@@ -22,13 +22,13 @@ const comicRules: Record<string, string[]> = {
   "comic-panel-unit": ["qwen_generate_image", "qwen_image_batch", "整页", "任务 ID"],
   "comic-default-route": ["cast=", "未验证", "前 2 格", "链式", "character-sheet-qwen21-edit"],
   "comic-estimate-first": ["估", "6 格"],
-  "comic-lock-before-draw": ["审批", "分镜表", "重绘"],
+  "comic-lock-before-draw": ["审批", "用户的动作", "分镜表", "重绘"],
   "comic-action-column": ["看得见", "后期叠加"],
   "comic-baseline-repeat": ["没有记忆", "逐字", "流派词"],
   "comic-layout-external": ["外部工具", "agent-comic-kit"],
 };
 const detail: Record<string, string[]> = {
-  "qwen-image-refs": ["private Bot", "localMfluxDirectory", "无法观察时的正确处置", "qwen_image_import(url="],
+  "qwen-image-refs": ["private Bot", "localMfluxDirectory", "danger-full-access", "images/<任务ID>/image.png", "用户的动作", "无法观察时的正确处置", "qwen_image_import(url="],
   "qwen-image-cast": ["{{face}}", "ROLE_TEMPLATE", "resolve", "where"],
 };
 
@@ -56,13 +56,50 @@ describe("hard rules survive rewording", () => {
     });
 
   test("no skill sends the agent to a fixed machine path or the old manual-file flow", () => {
-    for (const name of ["qwen-image", "qwen-image-refs", "qwen-image-cast", "qwen-image-craft", "qwen-image-comic", "studio-creation", "studio-model-setup"]) {
+    for (const name of ["qwen-image", "qwen-image-refs", "qwen-image-cast", "qwen-image-craft", "qwen-image-comic", "studio-model-setup"]) {
       const { content } = bundledSkill(name);
       expect(content, name).not.toContain("/tmp/qwen-refs");
       expect(content, name).not.toContain("复制到 `/tmp`");
       expect(content, name).not.toContain("~/.dsh/qwen-studio/assets/images/<assetId>");
       expect(content, name).not.toContain("让用户在「图像 → 创作 → 高级设置」选文件");
     }
+  });
+
+  test("the reference-image skill triggers on 'looking at an image', not only on editing actions", () => {
+    const { whenToUse, description } = bundledSkill("qwen-image-refs");
+    for (const word of ["看一张图", "确认", "检查", "对比", "描述图里有什么"]) expect(whenToUse, word).toContain(word);
+    expect(description).toContain("看懂一张图");
+  });
+
+  test("the intent table states its prerequisites and defines the shared terms", () => {
+    const core = bundledSkill("qwen-image").content;
+    expect(core).toContain("不随插件分发");
+    expect(core).toContain("主方案三件** = `mva@0.6 + vnccs@0.5 + consistency@0.5`");
+    expect(core).toContain("去掉 `mva`");
+    expect(core).toContain("包括 GPU 就在同一台电脑上的情况");
+    expect(core).toContain("不要猜");
+    expect(core).toContain("复制、裁剪、缩放图片");
+  });
+
+  test("ambiguous or internal wording stays out of the agent-facing skills", () => {
+    for (const name of ["qwen-image", "qwen-image-refs", "qwen-image-cast", "qwen-image-craft", "qwen-image-comic", "studio-model-setup"]) {
+      const { content } = bundledSkill(name);
+      // 部署技能里“已脱敏的状态”指隐去密钥，是正确用法；图像技能里的“脱敏”曾被误用来指“裁掉无关物件”。
+      if (name !== "studio-model-setup") expect(content, `${name}: “脱敏”会被理解成匿名化`).not.toContain("脱敏");
+      expect(content, `${name}: 内部函数名不该出现在技能里`).not.toContain("expandCastArgs");
+      expect(content, `${name}: 维护者元信息不该进技能`).not.toContain("tests/skill-rules.spec.ts");
+      expect(content, `${name}: 悬空的跨技能引用`).not.toContain("见上文姿势硬规则");
+    }
+    expect(bundledSkill("qwen-image-cast").content).toContain("`qwen-image` 的「姿势硬规则」");
+    expect(bundledSkill("qwen-image-craft").content).toContain("`qwen-image` 的「姿势硬规则」");
+  });
+
+  test("scope statements keep the skills honest about what they cover", () => {
+    expect(bundledSkill("qwen-image-craft").content).toContain("适用范围");
+    expect(bundledSkill("qwen-image").content).toContain("画面描述用用户的语言");
+    expect(bundledSkill("qwen-image").content).toContain("例外");
+    const comic = bundledSkill("qwen-image-comic").whenToUse;
+    for (const word of ["四格", "条漫", "分镜", "故事板"]) expect(comic, word).toContain(word);
   });
 
   test("the on-demand skills say when to load them", () => {

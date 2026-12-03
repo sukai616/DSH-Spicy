@@ -75,7 +75,7 @@ role 拼错会直接报错，不会静默退化成「不限定」。
 
 - 身形描述高度依赖当前用的 body 图。写死 `legs take up half her height` 后换一张 body 图就自相矛盾。
 - 衣着描述必须来自**当前**的 outfit 图。写死就会与图打架，模型只能二选一。
-- 姿势必须来自**当前**的 pose 图，且要与骨架实际姿势一致（见上文姿势硬规则）。
+- 姿势必须来自**当前**的 pose 图，且要与骨架实际姿势一致（见 `qwen-image` 的「姿势硬规则」）。
 
 正确分工：分组负责「取哪几张图 + 用什么句式框住它们」，**具体内容由 agent 每次读图后现写进 `prompt` 参数**。默认句式（`ROLE_TEMPLATE`）已经提供了「copy proportions literally」「Background per <imageN>」这类**指向性**约束，足够框住模型；补内容是你的活。
 
