@@ -26,7 +26,7 @@ export function apply(ctx: Context) {
   const forms = ctx.get("configForms") as
       | { get(id: string): Scope }
       | undefined,
-    scope = forms?.get("qwen-studio");
+    scope = forms?.get("qwen-mlx-studio");
   const register = ctx.slots.register.bind(ctx.slots) as (
     options: object,
     component: unknown,

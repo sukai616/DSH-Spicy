@@ -8,7 +8,7 @@ async function fixture() {
   const worker = new Worker(() => config); let revision = 4;
   const changes: any[] = [];
   const settings = {
-    describe: () => [{ ns: "qwen-studio", revision }],
+    describe: () => [{ ns: "qwen-mlx-studio", revision }],
     mutate: async (_ns: string, ops: any[], expected: number) => {
       expect(expected).toBe(revision); changes.push(ops);
       for (const op of ops) (config as any)[op.path[0]] = op.value; revision++;

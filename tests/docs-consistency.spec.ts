@@ -108,6 +108,22 @@ describe("links and provenance", () => {
     expect(offenders).toEqual([]);
   });
 
+  test("the settings namespace matches the cordis id and the client lookup", () => {
+    // dsh-settings 的 describe() 按 profile 条目 id 索引；三处必须同名，
+    // 否则工具报「宿主设置尚未加载」（2026-11-24 改名时漏改过一次）。
+    const patch = read("cordis.patch.yml");
+    const id = patch.match(/- id: (qwen-[a-z-]+)\n\s+name: dsh-qwen-mlx-studio/)?.[1];
+    expect(id, "cordis.patch.yml 应声明本插件的条目 id").toBeTruthy();
+
+    const tools = read("src/connection-tools.ts");
+    expect(tools).toContain(`export const SETTINGS_NS = "${id}"`);
+    expect(tools).not.toMatch(/ns === "qwen-studio"/);
+
+    const client = read("src/client/index.tsx");
+    expect(client).toContain(`get("${id}")`);
+    expect(client).not.toContain('get("qwen-studio")');
+  });
+
   test("the updater, market scripts and package metadata point at the same repository", () => {
     const repo = JSON.parse(read("package.json")).repository.url as string;
     expect(repo).toBe("git+https://github.com/sukai616/DSH-Spicy.git");
