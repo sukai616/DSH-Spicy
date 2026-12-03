@@ -56,6 +56,7 @@
     "locale/*.json",
     "skills/qwen-image/**/*.md",
     "skills/qwen-image-craft/**/*.md",
+    "skills/qwen-image-comic/**/*.md",
     "skills/qwen-image-refs/**/*.md",
     "skills/qwen-image-cast/**/*.md",
     "skills/studio-creation/**/*.md",

@@ -113,6 +113,8 @@ whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成
 
 **要指定姿势/角度、控制身形比例、用 ControlNet 骨架或三视图时，先加载 `qwen-image-craft`**，那里有对应的写法和实测依据。
 
+**要做漫画/分格叙事（多格、带对白、连载）时，先加载 `qwen-image-comic`**；多格序列那里另有一套流程和未测项清单。
+
 ## 搜索参考图 → 导入 → 图生图
 <!-- rule: import-flow -->
 用户明确要求“上网找参考并生成”时连续完成：用会话自己的搜索/浏览工具取得真实图片直链 → `qwen_image_import(url=…, kind="source")`（本机文件传 `path`，会话图片传完整 `attachment`；已有资源 ID 不必重复导入）→ 确认 `reference_edit.supported` 后 `qwen_generate_image(source_image_id=…, reference_mode="edit", scheduler="linear", prompt=明确的编辑要求)`。不要把搜索结果网页或编造的网址当图片，导入失败也不偷偷跑下载器。完整步骤、限制与导入用途说明在 `qwen-image-refs`。

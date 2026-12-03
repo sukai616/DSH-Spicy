@@ -16,6 +16,16 @@ const rules: Record<string, { skill: string; tokens: string[] }> = {
   "import-flow": { skill: "qwen-image", tokens: ["qwen_image_import", "reference_edit.supported", "qwen-image-refs"] },
   "cast-template-boundary": { skill: "qwen-image", tokens: ["{{face}}", "extra=", "qwen-image-cast"] },
 };
+
+/** 分格叙事的硬规则：标记在 comic 技能里，核心技能只保留一句指向。 */
+const comicRules: Record<string, string[]> = {
+  "comic-experiments-first": ["cast", "character-sheet-qwen21-edit", "eval_std.py", "耗时", "场景"],
+  "comic-estimate-first": ["估", "6 格"],
+  "comic-lock-before-draw": ["审批", "分镜表", "重绘"],
+  "comic-action-column": ["看得见", "后期叠加"],
+  "comic-baseline-repeat": ["没有记忆", "逐字", "流派词"],
+  "comic-layout-external": ["外部工具", "agent-comic-kit"],
+};
 const detail: Record<string, string[]> = {
   "qwen-image-refs": ["private Bot", "localMfluxDirectory", "无法观察时的正确处置", "qwen_image_import(url="],
   "qwen-image-cast": ["{{face}}", "ROLE_TEMPLATE", "resolve", "where"],
@@ -30,6 +40,14 @@ describe("hard rules survive rewording", () => {
       for (const token of rule.tokens) expect(content, `${id} 缺少 ${token}`).toContain(token);
     });
 
+  for (const [id, tokens] of Object.entries(comicRules))
+    test(`comic rule ${id}`, () => {
+      const { content } = bundledSkill("qwen-image-comic");
+      const marker = `<!-- rule: ${id} -->`;
+      expect(content.split(marker).length - 1, `${id} 标记应恰好出现一次`).toBe(1);
+      for (const token of tokens) expect(content, `${id} 缺少 ${token}`).toContain(token);
+    });
+
   for (const [name, tokens] of Object.entries(detail))
     test(`${name} keeps the details that moved out of the core skill`, () => {
       const { content } = bundledSkill(name);
@@ -37,7 +55,7 @@ describe("hard rules survive rewording", () => {
     });
 
   test("no skill sends the agent to a fixed machine path or the old manual-file flow", () => {
-    for (const name of ["qwen-image", "qwen-image-refs", "qwen-image-cast", "qwen-image-craft", "studio-creation", "studio-model-setup"]) {
+    for (const name of ["qwen-image", "qwen-image-refs", "qwen-image-cast", "qwen-image-craft", "qwen-image-comic", "studio-creation", "studio-model-setup"]) {
       const { content } = bundledSkill(name);
       expect(content, name).not.toContain("/tmp/qwen-refs");
       expect(content, name).not.toContain("复制到 `/tmp`");
@@ -47,7 +65,7 @@ describe("hard rules survive rewording", () => {
   });
 
   test("the on-demand skills say when to load them", () => {
-    for (const name of ["qwen-image-refs", "qwen-image-cast", "qwen-image-craft"]) {
+    for (const name of ["qwen-image-refs", "qwen-image-cast", "qwen-image-craft", "qwen-image-comic"]) {
       const skill = bundledSkill(name);
       expect(skill.whenToUse.length, name).toBeGreaterThan(30);
       expect(skill.content, name).toContain("qwen-image");

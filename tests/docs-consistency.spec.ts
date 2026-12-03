@@ -15,7 +15,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 const list = (dir: string) => readdirSync(join(root, dir)).filter((n) => n.endsWith(".md")).map((n) => `${dir}/${n}`);
 
-const skillNames = ["qwen-image", "qwen-image-refs", "qwen-image-cast", "qwen-image-craft", "studio-creation", "studio-model-setup"];
+const skillNames = ["qwen-image", "qwen-image-refs", "qwen-image-cast", "qwen-image-craft", "qwen-image-comic", "studio-creation", "studio-model-setup"];
 const skillFiles = skillNames.map((n) => `skills/${n}/SKILL.md`);
 const docFiles = [
   "README.md", "README.en.md", "AGENTS.md", "FORK.md",
@@ -143,6 +143,8 @@ describe("skills stay short and free of experiment logs", () => {
     expect(bundledSkill("qwen-image-craft").content.length).toBeLessThan(12000);
     expect(bundledSkill("qwen-image-refs").content.length).toBeLessThan(6000);
     expect(bundledSkill("qwen-image-cast").content.length).toBeLessThan(6000);
+    // 分格叙事手册按方案要求控制在 6000 字符以内
+    expect(bundledSkill("qwen-image-comic").content.length).toBeLessThan(6000);
     expect(bundledSkill("studio-creation").content.length).toBeLessThan(6000);
     expect(bundledSkill("studio-model-setup").content.length).toBeLessThan(12000);
   });

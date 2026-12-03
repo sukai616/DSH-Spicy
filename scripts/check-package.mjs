@@ -22,7 +22,7 @@ for (const file of [
   "backend/score_image.py",
   "AGENTS.md",
   "locale/en.json", "locale/zh.json",
-  "skills/studio-creation/SKILL.md", "skills/studio-model-setup/SKILL.md", "skills/qwen-image-craft/SKILL.md", "skills/qwen-image-refs/SKILL.md", "skills/qwen-image-cast/SKILL.md",
+  "skills/studio-creation/SKILL.md", "skills/studio-model-setup/SKILL.md", "skills/qwen-image-craft/SKILL.md", "skills/qwen-image-refs/SKILL.md", "skills/qwen-image-cast/SKILL.md", "skills/qwen-image-comic/SKILL.md",
   "backend/server.py",
   "backend/normalize_image.py",
   "backend/qwen_gateway.py",
