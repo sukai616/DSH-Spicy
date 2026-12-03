@@ -18,7 +18,9 @@
 
 **默认直接出图**：用户表达生图意图就直接提交，不要先反问参数、也不要用文字方案代替图片。参数只从插件里真实存在的资源与官方预设里选——先 `qwen_image_resources` 查真实 LoRA 与资源 ID，查不到的名字不许写进 `lora_paths`；用户直接给的参考图/LoRA 先用 `qwen_image_import` 导入（LoRA 用 `kind="lora"` + 本机 `.safetensors` 路径，≤2GB）再选。只有用户明确只要提示词文字、只讨论方案、或只检索已有图片时不生成。
 
-本文是操作正本；实验过程与历史数据在个人知识库的 SOP 里，不在仓库内。
+本文是操作正本；更早的实验过程与历史数据在作者个人笔记里，**不在仓库和插件包内，Agent 不要去找也不要引用**。
+
+> **关于本文里的 `mflux-generate-*` 命令**：它们是**复现实测数据用的参考命令**，把参数含义和起点说清楚而已。日常出图一律走 `qwen_generate_image` 等插件工具（有队列、进度、图库和参数校验）；只有用户明确要求、并在结果里标注“降级路径、未验证工具层”时，才可以直接跑这些命令。命令里的 `~/.dsh/qwen-studio/models/qwen-image-2.1` 是作者本机的 Turbo 权重路径（软链接），换机器要换成自己的模型目录。
 
 ## 全局前提（所有路线共用）
 
@@ -27,13 +29,12 @@
 | 项 | 值 | 说明 |
 |---|---|---|
 | steps | **8** | 蒸馏模型的固定调度，调高是负收益 |
-| guidance | **1** | Turbo 强制，改不了 |
-| negative_prompt | **不传** | 本机对负面词几乎无响应，改写为正面断言 |
+| guidance | **1** | Turbo 强制：传非 1 的值会被后端直接拒绝 |
+| negative_prompt | **不传** | 本机 Turbo 的后端会直接拒绝负向词（不是“无响应”）；把想避免的内容改写为正面断言 |
 | text_encoder | **full（默认）** | 完整 Qwen3-VL-8B（约 17.5GB）。中文提示词、画面里的文字/数字、要交付的定稿必须用它。`small`（Qwen3.5-0.8B + 158M text-fusion）峰值约省 5GB、更快，但**仅英文可靠、数字会错、细节下降**；`reference_mode=edit` 与结构控制**被服务端强制成 full**（实测：small 在原生参考编辑下身份与细节劣化）。换档会重载模型，同一批任务必须同档。旧的「全局必带」结论已证伪 |
-| 试稿分辨率 | 512×768 | 约 5 分钟/张 |
-| 连戏/偷窥中档（推荐） | **768×1376**（9:16，32 倍数） | 约 14 分钟/张；strip_bath 连戏默认档 |
+| 试稿分辨率 | 512×768（参考编辑的小图试验档） | 约 5 分钟/张；工具日常默认是 896×1216 纯文生图（约 5–6 分钟），别把两者混为一谈 |
 | 生产分辨率 | 1536×2048 / 官方 9:16 **1536×2752** | 身份约 0.61；官方档本机约 **35–40 分钟/张**，勿默认 |
-| 尺寸上限 | schema 256–4096、16 倍数；edit 要 **32 倍数** | 画质收益在 **2560×2560** 封顶，再大只涨耗时与显存 |
+| 尺寸上限 | schema 256–4096、16 倍数；edit 要 **32 倍数** | 本机 24GB 真实可用上限约 6.5MP（**2560×2560**，纯文生图约 46 分钟）；**2720² 起 8 步采样完才在解码处显存不足而失败，白烧约 45 分钟**。edit/多图/ControlNet 的大尺寸未实测 |
 
 `small` 档（`small_text_encoder=True`）**不支持** `auto_mask` / `enhance_prompt` / `verify`（源码强制互斥），但参考图与 LoRA 完全可用；默认 `full` 没有这个限制。
 
@@ -44,30 +45,6 @@
 意图 → 模式 → LoRA 组合 → prompt 要点，**统一见 [`SKILL.md` 的「按意图选工作流」表](../../skills/qwen-image/SKILL.md#按意图选工作流)**。那里是唯一真相源，本文件不再维护第二份。
 
 下面各「路线」只补充 SKILL 表里放不下的东西：命令骨架、参数起点、实测数据、失败模式与验收。
-
-## 路线：偷窥 / 连戏序列（2026-12-03 strip_bath_pjs）
-
-**适用**：多张同一角色、同一场景推进（脱衣→淋浴→睡衣→卧床），要脸像+身材稳+偷窥机位。
-
-**流程硬规则**：
-1. **禁止** `qwen_image_batch` 一次全提——每张完成后目视，再改下一张 prompt 单独提交。
-2. 当前 beat 出问题 **不返工**；修正写进下一 slot 或另开 redo 槽，原槽标 `superseded`。
-3. 默认尺寸 **768×1376**（中档 9:16）；官方 1536×2752 仅用户点名。
-4. `source_image_ids=[脸, 身]`，`reference_mode=edit`，`text_encoder=full`，`scheduler=linear`，LoRA 主方案三件。
-
-**每张 prompt 必带**：
-- `<mva> full body view.` 开头
-- `Face identity MUST match <image1> exactly`
-- `copy <image2> proportions literally: soft but not slim, soft but not heavy`
-- `flat clean stomach, NO pregnancy curve, NO soft pooch`
-- `NO pinched / NO wasp / NO sharp hourglass`
-- 机位：`candid voyeur` / doorway crack；`she does not know she is watched`
-- **禁用**：eye contact、smile into lens、looking back over shoulder、walking toward lens
-- 行走写 `walking AWAY`；侧躺写 `LYING ON SIDE ON BED`；穿衣写 `fabric mid-pull`
-
-**模型硬偏置（prompt 禁令多次仍复现）**：过肩回头、朝镜头走。失败时改构图（背影只露半脸、强制 away、强制 LYING），不要在同一 beat 反复抽卡。
-
-**失败模式速查**：偏瘦 ← 反腰过度；孕肚 ← soft belly 语言；沙漏漏斗 ← 硬数字腰臀；站立自拍 ← 未写 LYING；抱头定妆 ← 未写 mid-pull。
 
 ## 路线一：姿势 + 身份 + 全身（最常用）
 
@@ -157,7 +134,7 @@ mflux-generate-qwen-2.1-edit \
 
 ```bash
 # 1. 提骨骼（mflux 自带 OpenPose，qwen 变体未接 CLI，需 Python 直调）
-~/qwen-studio-venv/bin/python pose-cn-20261126/make_pose.py <真人姿态图> pose.png
+~/qwen-studio-venv/bin/python ~/Documents/deepseek-harness/default-workspace/qwen-eval-tools/make_pose.py <真人姿态图> pose.png   # 脚本只在作者本机，不在插件包内
 
 # 2. 喂 CN
 mflux-generate-qwen-2.1-controlnet \
@@ -168,8 +145,8 @@ mflux-generate-qwen-2.1-controlnet \
 ```
 
 **要点**：
-- 控制图必须是**黑底彩色 OpenPose COCO-18 骨架**。手绘线稿、3D 人偶的检出率是 **0%**——它是人体关键点检测器，不认线条画。
-- 灰度线稿即使喂得进去，也会被 VAE 当画风复现，输出崩成插画。
+- 控制图有两类实测可用：**真人照片提取的黑底彩色 OpenPose COCO-18 骨架**，或 **黑底白线的边缘图**（Canny + 加粗，见 SKILL「ControlNet 骨架控制」）。手绘线稿、3D 人偶交给 OpenPose 提取的检出率是 **0%**——它是人体关键点检测器，不认线条画。
+- **白底黑线**的线稿会把黑线画进衣服和腿（极性反了），整张作废；早期“灰度线稿一律崩成插画”的说法已被这条极性发现修正。
 - strength 从 **0.45–0.5** 起测。
 - 检出率 2.0–3.6% 属正常，低于 0.1% 说明输入不是真人照片。
 - 只出身体关键点，**没有手部与面部**，手势复杂时用文字补。
@@ -216,20 +193,20 @@ mflux-generate-qwen-2.1 --model ~/.dsh/qwen-studio/models/qwen-image-2.1 --quant
 
 ## 路线九：局部重绘
 
-只在 controlnet 变体内可行（`--image-path --mask-image --controlnet-image-path`），但**无身份参考**，破坏身份（22 岁 → 40 岁）。只修背景/衣物/道具，**绝不重绘人脸**。
+蒙版局部重绘运行在 ControlNet-Union 变体上（CLI 对应 `--image-path --mask-image --controlnet-image-path`；插件里传 `source_image_id` + `mask_image_id` 即可，控制图可选），需要 Union 权重。该变体**无身份参考**，会破坏身份（22 岁 → 40 岁）。只修背景/衣物/道具，**绝不重绘人脸**。
 
 ## 路线十：固定角色 / 分组复用（cast）
 
 **一个分组 = 一个主体的全部素材**（3 张脸 + 2 张身材 + 1 个场景），组内按 role 分桶。
 
 ```text
-qwen_image_cast(action="create", label="德妮")
-qwen_image_cast(action="add", name="德妮", role="face",  asset_ids=[F1,F2,F3], tags=["特写"])
-qwen_image_cast(action="add", name="德妮", role="body",  asset_ids=[B1,B2],     tags=["全身"])
-qwen_image_cast(action="add", name="德妮", role="scene", asset_ids=[CAFE],      tags=["咖啡店"])
+qwen_image_cast(action="create", label="角色A")
+qwen_image_cast(action="add", name="角色A", role="face",  asset_ids=[F1,F2,F3], tags=["特写"])
+qwen_image_cast(action="add", name="角色A", role="body",  asset_ids=[B1,B2],     tags=["全身"])
+qwen_image_cast(action="add", name="角色A", role="scene", asset_ids=[CAFE],      tags=["咖啡店"])
 
-qwen_generate_image(cast="德妮", prompt="她跪在浴室门口。")
-qwen_generate_image(cast="德妮", pose="跪姿库", roles=["face","body"], prompt="……")
+qwen_generate_image(cast="角色A", prompt="她靠窗坐着。")
+qwen_generate_image(cast="角色A", pose="坐姿库", roles=["face","body"], prompt="……")
 ```
 
 **两层标签体系**（构建提示词的关键）：
@@ -298,9 +275,9 @@ role 必须闭集：AI 要知道「这张图驱动哪句约束」才能构建提
 | 拼图法做多参考 | 脸部出现拼贴异物 |
 | 完整四层身形锚点 | 反而恶化胯位，只用胯位空间参照 |
 
-## 资源库 LoRA 全表（9 个，2026-11-27 核实）
+## 资源库 LoRA 表（作者本机 2026-11-27 核实的 9 个）
 
-用任何 LoRA 前先查这张表。**三项缩放是起点不是定值**，按任务调；但触发词和「能不能配这个路线」是硬约束，不要自行发挥。
+这张表只覆盖当时核实的 9 个；之后资源库又加了别的 LoRA（如 `character-sheet-qwen21-edit`、`clay-style` 等），**没有实测记录的 LoRA 不在这张表里，不要套用表内强度**，实际有哪些以 `qwen_image_resources` 的返回为准。用表内 LoRA 前先看这张表。**三项缩放是起点不是定值**，按任务调；但触发词和「能不能配这个路线」是硬约束，不要自行发挥。
 
 ### 一、主方案三件（姿势+身份路线，只有这三个该一起用）
 
@@ -321,7 +298,7 @@ role 必须闭集：AI 要知道「这张图驱动哪句约束」才能构建提
 | `photo-aesthetics-v2.safetensors` | [SimpleTuner/photo-aesthetics-v2](https://huggingface.co/SimpleTuner/Qwen-Image-2.1-LoRA-photo-aesthetics-v2) | **边缘锐利通透**，产品/建筑/杂志硬照。5 万步、rank 32 | 无 | 0.5（官方 1.0） |
 | `casual-phone-photo.safetensors` | [19nbrown/casual-phone-photo-style-lora](https://huggingface.co/19nbrown/qwen-image-2.1-casual-phone-photo-style-lora) | **最平滑干净的网红脸**（grain 2.34，全场最平滑）。126 图、rank 32 | **`lbxstyle`（必需）** | 官方 0.8；本机预设用 0.5 |
 
-**`casual-phone-photo` 必须在 prompt 里写 `lbxstyle`**，否则风格不激活——等于白挂。插件不会自动注入，**由 Agent 在写 prompt 时手动加上**（例如 `lbxstyle, 一个女生的日常自拍…`）。这是本机当前唯一需要触发词的 LoRA。
+**`casual-phone-photo` 必须在 prompt 里写 `lbxstyle`**，否则风格不激活——等于白挂。插件不会自动注入，**由 Agent 在写 prompt 时手动加上**（例如 `lbxstyle, 一个女生的日常自拍…`）。这是表内 LoRA 中唯一需要触发词的一个；用表外 LoRA 先看它的模型卡有没有触发词。
 
 内置三个风格预设就是这几个的组合：
 

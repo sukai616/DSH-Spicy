@@ -82,7 +82,7 @@ export const controlled = (draft: CreationDraft) =>
  * （reference_mode=edit）硬性要求宽高都是 32 的倍数，16 倍数会让该功能直接报错。
  *
  * 快稿与中档由官方档等比缩小后吸附到 32 倍数，比例与官方保持一致。
- * 默认中档：官方档在本机 24GB / M3 上约 35–40 分钟一张，太慢。
+ * 默认中档：官方档在本机 24GB / M3 上很慢（纯文生图 2048² 实测约 23 分钟，参考编辑更久），不适合作默认。
  */
 export const ASPECT_RATIOS = [
   { label: "1:1", width: 1, height: 1, sizes: ["512x512", "1024x1024", "2048x2048"] },

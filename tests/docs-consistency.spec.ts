@@ -1,0 +1,160 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, test } from "vitest";
+import { generationParameters } from "../src/generation-parameters.js";
+import { generationPayload } from "../src/generation-request.js";
+import { bundledSkill } from "../src/skill.js";
+
+/**
+ * 文档与代码的一致性检查。
+ * 这个分叉反复出现“文档写的和代码实际不符”（本机多图、负向词、默认值、更新源……），
+ * 这里把能机械判断的部分固定下来，改了代码或文档而忘记同步时测试会直接失败。
+ */
+const root = fileURLToPath(new URL("..", import.meta.url));
+const read = (path: string) => readFileSync(join(root, path), "utf8");
+const list = (dir: string) => readdirSync(join(root, dir)).filter((n) => n.endsWith(".md")).map((n) => `${dir}/${n}`);
+
+const skillNames = ["qwen-image", "qwen-image-craft", "studio-creation", "studio-model-setup"];
+const skillFiles = skillNames.map((n) => `skills/${n}/SKILL.md`);
+const docFiles = [
+  "README.md", "README.en.md", "AGENTS.md", "FORK.md",
+  ...list("docs"), ...list("docs/recipes"), ...skillFiles,
+];
+
+const registeredTools = new Set<string>();
+for (const file of readdirSync(join(root, "src")).filter((n) => n.endsWith(".ts")))
+  for (const m of read(`src/${file}`).matchAll(/name:\s*"(qwen_[a-z_]+)"/g)) registeredTools.add(m[1]!);
+
+describe("tools", () => {
+  test("every tool named in docs and skills is actually registered", () => {
+    expect(registeredTools.size).toBeGreaterThan(10);
+    const unknown: string[] = [];
+    for (const file of docFiles)
+      for (const m of read(file).matchAll(/\bqwen_(?:generate_image|image_[a-z_]+)\b/g))
+        if (!registeredTools.has(m[0])) unknown.push(`${file}: ${m[0]}`);
+    expect(unknown).toEqual([]);
+  });
+
+  test("the documented tool count matches the registered tools", () => {
+    expect(read("AGENTS.md")).toContain(`共注册 ${registeredTools.size} 个工具`);
+    expect(read("docs/TOOLS.md")).toContain(`共注册 ${registeredTools.size} 个工具`);
+    for (const name of registeredTools) expect(read("docs/TOOLS.md"), name).toContain(name);
+  });
+});
+
+describe("defaults and limits", () => {
+  test("documented defaults equal the payload defaults", () => {
+    const payload = generationPayload({ prompt: "x" }, "id");
+    expect([payload.width, payload.height, payload.steps]).toEqual([896, 1216, 8]);
+    for (const file of ["README.md", "AGENTS.md", "skills/qwen-image/SKILL.md", "skills/studio-creation/SKILL.md"])
+      expect(read(file), file).toContain("896×1216");
+  });
+
+  test("the documented batch and queue limit equals the code constant", () => {
+    // batch-tool.ts 依赖宿主包，这里直接读源码里的常量。
+    expect(read("src/batch-tool.ts")).toMatch(/export const MAX_JOBS = 100;/);
+    expect(read("docs/TOOLS.md")).toContain("1–100");
+    expect(read("skills/studio-creation/SKILL.md")).toContain("100");
+    expect(read("backend/server.py")).toContain("MAX_QUEUE = 100");
+  });
+
+  test("multi-image editing is described as supported locally, not remote-only", () => {
+    expect(JSON.stringify(generationParameters.source_image_ids)).not.toMatch(/remote[^.";]{0,40}only/i);
+    expect(read("src/tools.ts")).not.toMatch(/source_image_ids \(remote Qwen 2\.1 gateway only\)/);
+    expect(read("docs/TOOLS.md")).not.toContain("多图仅远程");
+  });
+
+  test("image_mode=turbo is only ever recommended together with the remote gateway", () => {
+    const offenders: string[] = [];
+    for (const file of docFiles) {
+      const text = read(file);
+      for (const m of text.matchAll(/image_mode\s*=\s*["`]?turbo/g)) {
+        const near = text.slice(Math.max(0, m.index! - 160), m.index! + 160);
+        if (!/远程|remote/i.test(near)) offenders.push(`${file}: …${near.replace(/\s+/g, " ")}…`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  test("the local Turbo worker rejects what the docs say it rejects", () => {
+    const server = read("backend/server.py");
+    expect(server).toContain("本机 Turbo 权重不参与 CFG，不能传反向提示词");
+    expect(server).toContain("本机 Turbo 权重固定 guidance=1");
+    expect(read("src/worker.ts")).toContain("Turbo 仅支持远程 Qwen 网关");
+  });
+});
+
+describe("links and provenance", () => {
+  test("relative markdown links resolve", () => {
+    const broken: string[] = [];
+    for (const file of docFiles)
+      for (const m of read(file).matchAll(/\]\(([^)\s]+)\)/g)) {
+        const target = m[1]!;
+        if (/^(?:[a-z]+:|#)/i.test(target)) continue;
+        const path = resolve(root, dirname(file), decodeURIComponent(target.split("#")[0]!));
+        if (!existsSync(path)) broken.push(`${file} -> ${target}`);
+      }
+    expect(broken).toEqual([]);
+  });
+
+  test("docs never send users to the upstream market or releases", () => {
+    // 允许出现上游地址，但只能出现在“不要用它”的警告句里。
+    const offenders: string[] = [];
+    for (const file of docFiles)
+      for (const line of read(file).split("\n"))
+        if (/kingcharleslzy-ai\.github\.io|kingcharleslzy-ai\/DSH-Spicy\/releases/.test(line) && !/不要|不是|而非|do not|not /i.test(line))
+          offenders.push(`${file}: ${line.slice(0, 120)}`);
+    expect(offenders).toEqual([]);
+  });
+
+  test("the updater, market scripts and package metadata point at the same repository", () => {
+    const repo = JSON.parse(read("package.json")).repository.url as string;
+    expect(repo).toBe("git+https://github.com/sukai616/DSH-Spicy.git");
+    expect(read("src/updates.ts")).toContain('REPO = "sukai616/DSH-Spicy"');
+    expect(read("scripts/build-market.mjs")).toContain("sukai616/DSH-Spicy");
+    expect(read(".github/workflows/release.yml")).toContain("dsh-qwen-mlx-studio-*.tgz");
+  });
+
+  test("docs inherited from upstream say they were not re-tested in this fork", () => {
+    for (const file of ["docs/REMOTE.md", "docs/WINDOWS-LOCAL.md", "docs/VERIFICATION.md"])
+      expect(read(file), file).toContain("本分叉");
+  });
+
+  test("a new changelog section exists for the current version", () => {
+    const version = JSON.parse(read("package.json")).version;
+    expect(read("CHANGELOG.md")).toMatch(new RegExp(`^## ${version.replaceAll(".", "\\.")} `, "m"));
+  });
+});
+
+describe("skills stay short and free of experiment logs", () => {
+  test("all four skills parse and are registered", () => {
+    for (const name of skillNames) expect(bundledSkill(name).name).toBe(name);
+    expect(read("src/index.ts")).toContain('"qwen-image-craft"');
+    expect(read("package.json")).toContain("skills/qwen-image-craft/**/*.md");
+  });
+
+  test("length budgets keep the injected skill text small", () => {
+    // 技能正文会整篇注入上下文；实验数据放进 docs/，不要让它重新长回去。
+    expect(bundledSkill("qwen-image").content.length).toBeLessThan(32000);
+    expect(bundledSkill("qwen-image-craft").content.length).toBeLessThan(20000);
+    expect(bundledSkill("studio-creation").content.length).toBeLessThan(6000);
+    expect(bundledSkill("studio-model-setup").content.length).toBeLessThan(12000);
+  });
+
+  test("the core skill carries rules, not dated experiment notes or personal paths", () => {
+    for (const file of skillFiles) {
+      const text = read(file);
+      expect(text, file).not.toMatch(/\/Users\/|Documents\/deepseek-harness/);
+      expect(text, file).not.toMatch(/个人知识库|SOP §/);
+    }
+    expect(read("skills/qwen-image/SKILL.md")).not.toMatch(/\b20\d\d-\d\d-\d\d\b/);
+  });
+
+  test("the core skill points to the craft skill for pose, proportion and ControlNet details", () => {
+    const core = read("skills/qwen-image/SKILL.md");
+    expect(core).toContain("qwen-image-craft");
+    expect(core).not.toContain("## 身形与比例提示词");
+    expect(read("skills/qwen-image-craft/SKILL.md")).toContain("## 身形与比例提示词");
+  });
+});

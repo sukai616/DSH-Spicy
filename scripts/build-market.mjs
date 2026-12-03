@@ -1,6 +1,6 @@
 import {execFileSync} from 'node:child_process';
 import {mkdirSync,writeFileSync,readFileSync,copyFileSync} from 'node:fs';
-const repo='kingcharleslzy-ai/DSH-Spicy';
+const repo='sukai616/DSH-Spicy';
 const headers={'user-agent':'qwen-studio-market',accept:'application/vnd.github+json'};
 if(process.env.GH_TOKEN)headers.authorization=`Bearer ${process.env.GH_TOKEN}`;
 let releases;
@@ -13,10 +13,10 @@ else {
 }
 const git=args=>execFileSync('git',args,{encoding:'utf8'}).trim();
 const versions=releases.filter(r=>!r.draft&&!r.prerelease&&/^v\d+\.\d+\.\d+$/.test(r.tag_name)).flatMap(r=>{
- const version=r.tag_name.slice(1);if(!r.assets.some(a=>a.name===`dsh-qwen-studio-${version}.tgz`))return [];
+ const version=r.tag_name.slice(1);if(!r.assets.some(a=>a.name===`dsh-qwen-mlx-studio-${version}.tgz`))return [];
  let commit;try{commit=git(['rev-parse','--verify',`refs/tags/bundle-v${version}^{commit}`]);}catch{return [];}
  const pkg=JSON.parse(git(['show',`${commit}:package.json`]));
- if(pkg.name!=='dsh-qwen-studio'||pkg.version!==version||!pkg.engines?.dsh)throw Error('Invalid bundle manifest');
+ if(pkg.name!=='dsh-qwen-mlx-studio'||pkg.version!==version||!pkg.engines?.dsh)throw Error('Invalid bundle manifest');
  // The market must never point at an unbuilt source checkout.
  git(['cat-file','-e',`${commit}:lib/index.js`]);git(['cat-file','-e',`${commit}:lib/client.js`]);git(['cat-file','-e',`${commit}:lib/maintenance.js`]);
  return [{version,publishTimestamp:Math.floor(Date.parse(r.published_at)/1000),source:{type:'git',url:`https://github.com/${repo}`,commit},engines:{dsh:pkg.engines.dsh}}];
@@ -26,7 +26,7 @@ const labels={skills:{title:{en:'Agent skills',zh:'Agent 技能'}},mlx:{title:{e
 const icon='data:image/svg+xml;base64,'+Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#24262b"/><rect x="14" y="14" width="36" height="36" rx="7" fill="none" stroke="#93b4ff" stroke-width="3"/><circle cx="25" cy="25" r="4" fill="#93b4ff"/><path d="M17 45l12-13 8 8 6-6 7 10" fill="none" stroke="#93b4ff" stroke-width="3"/></svg>').toString('base64');
 const studioTitle = 'DSH-Spicy';
 const studioDescription = Object.fromEntries(['en','zh'].map(lang => [lang, JSON.parse(readFileSync(`locale/${lang}.json`, 'utf8')).meta.description]));
-const index={format:1,title:studioTitle,description:studioDescription,metadata:{categories:{vision:{title:{en:'Image and video',zh:'图像与视频'}}},labels},plugins:[{name:'dsh-qwen-studio',title:studioTitle,description:studioDescription,icon,author:'kingcharleslzy-ai',homepage:`https://github.com/${repo}#readme`,repository:{url:`https://github.com/${repo}`},metadata:{category:'vision',labels:Object.keys(labels)},versions:versions.sort((a,b)=>b.publishTimestamp-a.publishTimestamp)}]};
+const index={format:1,title:studioTitle,description:studioDescription,metadata:{categories:{vision:{title:{en:'Image',zh:'图像'}}},labels},plugins:[{name:'dsh-qwen-mlx-studio',title:studioTitle,description:studioDescription,icon,author:'sukai616',homepage:`https://github.com/${repo}#readme`,repository:{url:`https://github.com/${repo}`},metadata:{category:'vision',labels:Object.keys(labels)},versions:versions.sort((a,b)=>b.publishTimestamp-a.publishTimestamp)}]};
 mkdirSync('market-dist',{recursive:true});writeFileSync('market-dist/index.json',JSON.stringify(index,null,2)+'\n');
 copyFileSync('market/index.html', 'market-dist/index.html');
 console.log(`Market generated with ${versions.length} immutable precompiled versions`);

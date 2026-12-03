@@ -347,7 +347,7 @@ class JobQueue:
             current = self.jobs.get(self.current, {})
             return dict(status='ok', version=8, runtime=dict(pythonPath=sys.executable, modelPath=os.environ.get('QWEN_MODEL_PATH', str(self.root/'models/qwen-image-2.1')), hfHome=os.environ.get('HF_HOME', '')),  pid=os.getpid(), loaded=self.loaded, busy=self.pending > 0,
                 pending=self.pending, closing=self.closing, current_id=self.current, phase=current.get('phase','idle'),
-                step=current.get('step',0), steps=current.get('steps',40), idle_seconds=self.idle_seconds(),
+                step=current.get('step',0), steps=current.get('steps',8), idle_seconds=self.idle_seconds(),
                 idle_remaining_seconds=None if self.pending else max(0, round(self.idle_seconds()-(time.monotonic()-self.last_finished))))
 
     def stop_if_idle(self):

@@ -44,6 +44,7 @@
     "backend/comfy_nodes/**/*.py",
     "LICENSES/*.txt",
     "README.en.md",
+    "FORK.md",
     "lib/maintenance.js",
     "bin/*.mjs",
     "scripts/prepare.mjs",
@@ -54,6 +55,7 @@
     "docs/recipes/*.md",
     "locale/*.json",
     "skills/qwen-image/**/*.md",
+    "skills/qwen-image-craft/**/*.md",
     "skills/studio-creation/**/*.md",
     "skills/studio-model-setup/**/*.md"
   ],

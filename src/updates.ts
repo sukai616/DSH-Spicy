@@ -8,7 +8,8 @@ import { gunzipSync } from "node:zlib";
 import { runCommand } from "./commands.js";
 import { satisfies } from "semver";
 import { atomicJSON } from "./storage.js";
-export const REPO = "kingcharleslzy-ai/DSH-Spicy";
+/** 更新只认本分叉自己的发行版；上游发布的同名包不得覆盖本地二次开发的内容。 */
+export const REPO = "sukai616/DSH-Spicy";
 export const PACKAGE = "dsh-qwen-mlx-studio";
 export interface UpdatePreferences { autoCheck: boolean; autoInstall: boolean; intervalHours: number }
 export interface UpdateState { checkedAt?: string; availableVersion?: string; hasUpdate?: boolean; error?: string; deferred?: string; pendingVersion?: string; restartRequired?: boolean; backupId?: string }

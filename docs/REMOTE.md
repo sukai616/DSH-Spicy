@@ -1,5 +1,7 @@
 # Qwen 远程高级网关
 
+> **来源说明**：网关、ComfyUI 工作流和本文的 Windows 实测继承自上游，本分叉没有在 NVIDIA 服务器上复测；本分叉本机主线是 Apple Silicon MLX + Turbo（见 [SETUP.md](SETUP.md)）。远程质量档才有负向词、CFG 与自选步数；本机 Turbo 都没有。
+
 配套网关让 DSH 的创作页和会话共用远程文生图、LoRA、结构控制、蒙版重绘、强度式参考变体及真实采样进度。普通 OpenAI Images API 仍作为基础文生图接口兼容；只有完成能力握手的 Qwen 网关才启用高级参数，不会静默忽略效果。
 
 ## 服务器准备

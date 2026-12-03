@@ -1,9 +1,11 @@
 # 多图编辑操作示例
 
-使用两张普通参考图，例如人物日常穿搭照片与一件外套商品图。先通过 qwen_image_import 导入并取得真实 ID，再检查网关能力包含 multi_image。
+> **先看这条**：本文只演示多图编辑的操作机制（商品外套图作第二参考）。要**保住人物身份**的换装，本机实测更稳的做法是不喂服装图、用文字写清裤型/贴合/垂坠（见 `qwen-image` 技能「按意图选工作流」的“换装”行）；喂服装图会稀释身份。两者冲突时以技能为准。
+
+使用两张普通参考图，例如人物日常穿搭照片与一件外套商品图。先通过 qwen_image_import 导入并取得真实 ID，再用 qwen_image_resources 确认当前后端支持原生编辑（远程网关另查能力包含 multi_image；本机 MLX 同样支持多图）。
 
 - reference_mode: edit；source_image_ids: [人物ID, 外套ID]，顺序明确。
-- scheduler: linear；尺寸为 32 的倍数；示例 832×1216、40 步。
+- scheduler: linear；尺寸为 32 的倍数；示例 832×1216。步数不要自己加：本机 Turbo 用默认 8 步；只有远程质量档才可能用到 20–40 步（此示例沿用自上游的质量档写法，未在本机 Turbo 上复测）。
 - 提示词示例：保持 <image1> 的人物和场景，把外套替换成 <image2> 的蓝色夹克；保留夹克的颜色和口袋结构。
 - 不同时传 source_image_id、change_strength、mask_image_id 或 controlnet_image_id。
 - seed 只控制可复现条件，不代表年龄、风格或质量；不同种子应逐张检查。

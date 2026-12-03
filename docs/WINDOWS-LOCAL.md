@@ -1,5 +1,7 @@
 # Windows 从零搭建图像
 
+> **来源说明**：本文及其中的 Windows 实测记录继承自上游（上游包名 `dsh-qwen-studio`），本分叉（`dsh-qwen-mlx-studio`，主线为 Apple Silicon 本机 MLX + Turbo）**没有在 Windows 上复测**。命令与目录结构供参考，遇到与实际不符时以现场检查为准；安装插件本身的步骤已按本分叉改写。
+
 目标是在同一台 Windows NVIDIA 电脑上，从 DSH 左栏「图像工坊」生成一张 PNG。模型在这台机器推理。Qwen 的设置项叫「远程服务器」，同机使用回环地址。下面均在 PowerShell 中操作。路径变量需要换成你选择的位置。
 
 ## 1. 确认设备，安装 DSH
@@ -10,7 +12,7 @@
 
 安装完成后先生成一张图验收。在工具回执中记录生成文件和任务 ID。除非用户要求特定模型或下载预算，各阶段可沿用同一个安装决定。
 
-安装 [DeepSeek Harness Desktop](https://github.com/deepseek-ai/deepseek-harness/tree/master/apps/desktop)。在插件市场添加 [DSH-Spicy 索引](https://kingcharleslzy-ai.github.io/DSH-Spicy/index.json)，安装并启用插件。手动从侧栏创作时，可以在欢迎页选择「稍后配置」。使用 TGZ 时从 [GitHub Release](https://github.com/kingcharleslzy-ai/DSH-Spicy/releases/latest) 下载编译包和校验文件，以 `Get-FileHash -Algorithm SHA256` 核对同名文件。在插件详情确认版本，在侧栏找「创作」。包内文档、网关和工作流位于当前 profile 的 node_modules/dsh-qwen-mlx-studio。
+安装 [DeepSeek Harness Desktop](https://github.com/deepseek-ai/deepseek-harness/tree/master/apps/desktop)。本分叉没有公开市场条目和 Release：克隆 `sukai616/DSH-Spicy` 后执行 `npm ci --ignore-scripts` 与 `npm run build`，在 profile 的 `package.json` 里用 `link:<源码目录>` 依赖；或 `npm pack` 出自己的 tgz，再用 `file:<tgz 路径>` 依赖并 `pnpm install`，以 `Get-FileHash -Algorithm SHA256` 核对自己记录的哈希。**不要使用上游的市场索引**（会装进另一个包）。手动从侧栏创作时，可以在欢迎页选择「稍后配置」。在插件详情确认版本，在侧栏找「创作」。包内文档、网关和工作流位于当前 profile 的 node_modules/dsh-qwen-mlx-studio。
 
 若 `install_bundle` 返回 `EPERM`，先查看错误里的实际路径。若失败的是盘符根目录下的 pnpm store，保留共享 store 的权限。在当前 desktop profile 备份已有 `pnpm-workspace.yaml`，只设置或更新顶层 `storeDir`，指向当前用户可写的专用目录，例如 DSH 数据目录内的 `.pnpm-store`。保留其他 YAML 字段。创建目录、写入并删除测试文件后，再通过宿主安装同一份已校验的 TGZ。Windows 普通账户实测中，该做法使插件成功注册并加载部署技能。
 

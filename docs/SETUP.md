@@ -4,13 +4,15 @@
 
 Agent 照这份文档做，就能把「用户机器够不够 → 装 → 连 → 出第一张图」走完；每一步都给了可执行命令和判读标准。
 
+**适用范围**：第 2 节（Apple Silicon 本机 MLX + Turbo）是本分叉的主线，已在 M3 / 24 GB 上实测。第 2a、3 节（远程模式客户端依赖、Windows/Linux + NVIDIA 网关）继承自上游，本分叉没有复测。
+
 ## 0. 先判断这台机器能不能跑
 
 Qwen Image 2.1 有量化版本，最低门槛比 bf16 低很多。按这张表选档位，再决定要不要下权重：
 
 | 环境 | 最低（量化） | 舒适 | 说明 |
 | --- | --- | --- | --- |
-| Apple Silicon Mac | MFLUX + 对应 MLX 权重 | 本次实机为 128 GB Apple Silicon | 16/24/32 GB 设备未做本版实测，不承诺低内存原生编辑；按模型实际峰值预留系统内存 |
+| Apple Silicon Mac | MFLUX + 完整 Turbo checkpoint（加载时 8bit 量化） | 本分叉实测机为 M3 / 24 GB（可用，只能串行，总像素约 6.5MP 封顶）；上游验收机为 128 GB | 16 GB 和 32 GB 以上设备未做本分叉实测；24 GB 上单个编辑任务峰值约 13 GB，两个任务并行会互相抢内存，所以只能串行；按模型实际峰值预留系统内存 |
 | Windows + NVIDIA | 本包仅验证 24 GB RTX 4090 D 的指定 int8 safetensors | 24 GB | GGUF 不适用于当前工作流；10–12 GB 和 Linux GPU 未验收 |
 | bf16 全量 | 另行核算权重、编码器和推理峰值 | 本版未验收 | 不能仅凭权重精度承诺最高画质或固定内存门槛 |
 | Intel Mac / 无独显 | — | — | 只装插件看界面，推理交给局域网 GPU 机器 |
@@ -33,36 +35,39 @@ nvidia-smi --query-gpu=name,memory.total --format=csv
 
 ## 1. 安装插件
 
-三种入口，任选其一；装完**手动退出并重开 DSH**，再在插件设置里启用创作插件，打开「创作 → 图像」。
+本分叉**没有公开市场条目和 Release**；**不要**添加上游的市场索引或下载上游 Release（那是另一个包 `dsh-qwen-studio`，默认值不同）。装完**手动退出并重开 DSH**，再在插件设置里启用，打开「创作 → 图像」。
 
-**A. 插件市场**（最省事）：DSH → 插件 → 自定义插件市场 → 发现 → 添加索引
-`https://kingcharleslzy-ai.github.io/DSH-Spicy/index.json`，选择DSH-Spicy安装。
-
-**B. 安装包（推荐给 Agent 执行）**：从 [Releases](https://github.com/kingcharleslzy-ai/DSH-Spicy/releases/latest) 下载 `dsh-qwen-mlx-studio.tgz`，然后：
+**A. 本机源码链接（推荐）**：
 
 ```sh
-# macOS / Linux（全局有 dsh 时）
-dsh plugin --profile desktop add /绝对路径/dsh-qwen-mlx-studio.tgz
+git clone https://github.com/sukai616/DSH-Spicy.git && cd DSH-Spicy
+npm ci --ignore-scripts && npm run build
+# profile 的 package.json 依赖写成： "dsh-qwen-mlx-studio": "link:/你的绝对路径/DSH-Spicy"
+```
 
+链接安装不会被内置更新器覆盖；改了 `src/` 需重新 `npm run build`。
+
+**B. 自己打包的 tgz**（用于换机器或备份）：
+
+```sh
+npm ci --ignore-scripts && npm run check && npm pack    # 生成 dsh-qwen-mlx-studio-<版本>.tgz
+shasum -a 256 dsh-qwen-mlx-studio-*.tgz                 # macOS：记录这个值，之后安装前再核对
+```
+
+- 桌面 profile：在 `package.json` 依赖里写 `file:/绝对路径/….tgz`，再 `pnpm install`。**桌面版 profile 不要用 `dsh plugin` 子命令。**
+- CLI / 无界面 profile 才能用：
+
+```sh
+dsh plugin --profile <profile 名> add /绝对路径/dsh-qwen-mlx-studio-<版本>.tgz
 # macOS 没有全局 dsh：用桌面版内置 CLI
 sh "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" \
-  plugin --profile desktop add /绝对路径/dsh-qwen-mlx-studio.tgz
+  plugin --profile <profile 名> add /绝对路径/dsh-qwen-mlx-studio-<版本>.tgz
 ```
 
 ```powershell
-# Windows PowerShell 可以直接调用 dsh.cmd；含空格的完整路径需使用 & 运算符
-dsh.cmd plugin --profile desktop add "C:\绝对路径\dsh-qwen-mlx-studio.tgz"
-# 没有 PATH 入口时，替换为桌面安装目录下的实际文件：
-# & "C:\实际安装目录\resources\runtime\cli\bin\dsh.cmd" plugin --profile desktop add "C:\绝对路径\dsh-qwen-mlx-studio.tgz"
-```
-
-**C. 源码**：仅开发用，链接安装不会被自动更新覆盖。
-
-安装前校验：将以下输出与同一 Release 的 SHA256SUMS.txt 中对应文件一行逐字核对，不匹配就停止。
-
-```sh
-shasum -a 256 dsh-qwen-mlx-studio.tgz   # macOS
-certutil -hashfile dsh-qwen-mlx-studio.tgz SHA256   # Windows
+# Windows PowerShell（继承自上游，未在本分叉复测）；含空格的完整路径需使用 & 运算符
+dsh.cmd plugin --profile <profile 名> add "C:\绝对路径\dsh-qwen-mlx-studio-<版本>.tgz"
+certutil -hashfile "C:\绝对路径\dsh-qwen-mlx-studio-<版本>.tgz" SHA256   # 核对 SHA256
 ```
 
 ## 2. Apple Silicon 本机（MLX）
@@ -76,13 +81,13 @@ certutil -hashfile dsh-qwen-mlx-studio.tgz SHA256   # Windows
 
    脚本创建虚拟环境，安装 **MFLUX 0.22.0** 和兼容 Python 3.12 的 Pillow，并测试 Qwen 类是否能导入。权重需要另行下载。
 
-2. 准备完整的 Qwen Image 2.1 权重（含视觉编码器与 `processor`）。使用 MFLUX 支持的本地导出，或从 [Qwen 官方模型](https://huggingface.co/Qwen/Qwen-Image-2.1) 获取完整目录（例如 `hf download Qwen/Qwen-Image-2.1 --local-dir /absolute/path/to/qwen-image-2.1`）。请参考
+2. 准备完整的 **Qwen-Image-2.1-Turbo** 权重（含视觉编码器与 `processor`）。从 [Qwen 官方 Turbo 模型](https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo) 获取完整目录（例如 `hf download Qwen/Qwen-Image-2.1-Turbo --local-dir /absolute/path/to/qwen-image-2.1-turbo`），目录里应有 `model_index.json`、`transformer`、`text_encoder`、`vae`、`processor`、`scheduler`。它是 Diffusers 布局的原始权重，**不是预先转换的 MLX 权重**，MFLUX 加载时按 8bit 即时量化。**不要下基础模型 `Qwen/Qwen-Image-2.1`**：插件默认按 Turbo 族（固定 8 步、无 CFG）处理，基础权重需另设环境变量 `QWEN_MODEL_FAMILY=qwen-image-2.1` 并改用另一套语义。请参考
    [MFLUX 官方说明](https://github.com/mflux-community/mflux/blob/main/src/mflux/models/qwen21/README.md)。
    模型目录应完整保留导出结构。MFLUX 分片导出可通过 transformer、text_encoder、vae 三个分片索引识别；**只下一个 safetensors 不算完整模型**。
 
 3. 在 DSH 插件设置选「本地 Mac」，填三个路径：
    - Python：选虚拟环境**文件夹**（脚本会追加 `bin/python`，避免符号链接解析到系统解释器）；
-   - 模型目录：第 2 步的权重目录；
+   - 模型目录：第 2 步的 Turbo 权重目录（空白时默认找 `<图库>/models/qwen-image-2.1`，目录名叫这个不代表权重族，软链接到 Turbo 目录也可以）；
    - 图库数据目录：默认 `~/.dsh/qwen-studio` 即可。
 
 4. 点「保存并检查连接」。首次生图才会真正加载权重，之后按「空闲后释放」自动卸载。
@@ -143,7 +148,7 @@ SSH 首次信任主机密钥、配置公钥登录，都要先在终端手工完�
 ## 4. 连接与第一张图
 
 1. 保存配置 → 点「保存并检查连接」。直连远程检查服务；按需 SSH 离线时只验证配置，不建立隧道，实际生成才握手。本机先检查 Python 与模型目录；
-2. 左侧「创作 → 图像」，输入「一只坐在窗台上的橘猫，下午光」，尺寸 1024×1024，步数 20；
+2. 左侧「创作 → 图像」，输入「一只坐在窗台上的橘猫，下午光」，比例选 3:4 中档（896×1216），步数保持 8（本机 Turbo 已锁定）。冷启动加载模型加上采样，24 GB Mac 上约几分钟；耗时只作估计；
 3. 判读：
    - **进度条有真实步数** → 后端通了；
    - 卡在 0% 且无日志 → 看 §5；
@@ -166,10 +171,10 @@ SSH 首次信任主机密钥、配置公钥登录，都要先在终端手工完�
 
 ## 6. 升级与回滚
 
-- 默认每 6 小时检查更新，自动安装默认关闭；生图时延后安装，安装前备份；
+- 默认每 6 小时检查更新，自动安装默认关闭；更新源是本分叉仓库 `sukai616/DSH-Spicy`，目前没有发布版，所以检查会提示没有有效发布版本，属预期；`link:` 开发链接安装不会被覆盖。生图时延后安装，安装前备份；
 - 更新不会覆盖模型、图库、预设和远程配置，也不自动重启 DSH；
 - 回滚：维护页「回滚」按备份恢复插件本体，数据目录不动。
 
 ## 7. 让其他文字模型调用
 
-插件启用后注册 `qwen_generate_image` 工具与 `skills/qwen-image/SKILL.md` 技能。是否触发取决于模型能力、提示词与权限设置；左侧「图像」直接创作始终可用。
+插件启用后注册全部图像工具（见 [TOOLS.md](TOOLS.md)）与四个技能（`qwen-image`、`qwen-image-craft`、`studio-creation`、`studio-model-setup`）。是否触发取决于模型能力、提示词与权限设置；左侧「图像」直接创作始终可用。
