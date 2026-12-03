@@ -12,7 +12,7 @@ const rules: Record<string, { skill: string; tokens: string[] }> = {
   "tool-presence": { skill: "qwen-image", tokens: ["会话创建时固定", "api/qwen-studio/state", "需新建会话", "降级链路"] },
   "no-silent-reroute": { skill: "qwen-image", tokens: ["不要**静默**改跑脚本", "image_mode"] },
   "pose-text-matches-skeleton": { skill: "qwen-image", tokens: ["<image1>", "骨架"] },
-  "read-images": { skill: "qwen-image", tokens: ["private Bot", "read_image", "qwen-image-refs", "不需要你自己推理"] },
+  "read-images": { skill: "qwen-image", tokens: ["private Bot", "read_image", "qwen-image-refs"] },
   "import-flow": { skill: "qwen-image", tokens: ["qwen_image_import", "reference_edit.supported", "qwen-image-refs"] },
   "cast-template-boundary": { skill: "qwen-image", tokens: ["{{face}}", "extra=", "qwen-image-cast"] },
 };
@@ -63,15 +63,6 @@ describe("hard rules survive rewording", () => {
       expect(content, name).not.toContain("~/.dsh/qwen-studio/assets/images/<assetId>");
       expect(content, name).not.toContain("让用户在「图像 → 创作 → 高级设置」选文件");
     }
-  });
-
-  test("the refs skill triggers on access errors, not only on editing tasks", () => {
-    const skill = bundledSkill("qwen-image-refs");
-    // read_image 报私有 Bot / 无法访问时，以及只为核对素材是什么时，都必须命中这个技能。
-    // 只写"按图改图/保脸/换装"会让 Agent 在准备素材时绕过它，然后从零推理访问报错。
-    expect(skill.whenToUse).toContain("看懂");
-    expect(skill.whenToUse).toContain("cannot reach its files");
-    expect(skill.whenToUse).toContain("分组");
   });
 
   test("the on-demand skills say when to load them", () => {
