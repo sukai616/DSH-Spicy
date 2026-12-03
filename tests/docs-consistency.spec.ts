@@ -15,7 +15,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 const list = (dir: string) => readdirSync(join(root, dir)).filter((n) => n.endsWith(".md")).map((n) => `${dir}/${n}`);
 
-const skillNames = ["qwen-image", "qwen-image-craft", "studio-creation", "studio-model-setup"];
+const skillNames = ["qwen-image", "qwen-image-refs", "qwen-image-cast", "qwen-image-craft", "studio-creation", "studio-model-setup"];
 const skillFiles = skillNames.map((n) => `skills/${n}/SKILL.md`);
 const docFiles = [
   "README.md", "README.en.md", "AGENTS.md", "FORK.md",
@@ -128,16 +128,21 @@ describe("links and provenance", () => {
 });
 
 describe("skills stay short and free of experiment logs", () => {
-  test("all four skills parse and are registered", () => {
+  test("all skills parse and are registered", () => {
     for (const name of skillNames) expect(bundledSkill(name).name).toBe(name);
-    expect(read("src/index.ts")).toContain('"qwen-image-craft"');
-    expect(read("package.json")).toContain("skills/qwen-image-craft/**/*.md");
+    for (const name of skillNames.filter((n) => n.startsWith("qwen-image-"))) {
+      expect(read("src/index.ts")).toContain(`"${name}"`);
+      expect(read("package.json")).toContain(`skills/${name}/**/*.md`);
+      expect(read("scripts/check-package.mjs")).toContain(`skills/${name}/SKILL.md`);
+    }
   });
 
   test("length budgets keep the injected skill text small", () => {
     // 技能正文会整篇注入上下文；实验数据放进 docs/，不要让它重新长回去。
-    expect(bundledSkill("qwen-image").content.length).toBeLessThan(32000);
-    expect(bundledSkill("qwen-image-craft").content.length).toBeLessThan(20000);
+    expect(bundledSkill("qwen-image").content.length).toBeLessThan(18000);
+    expect(bundledSkill("qwen-image-craft").content.length).toBeLessThan(12000);
+    expect(bundledSkill("qwen-image-refs").content.length).toBeLessThan(6000);
+    expect(bundledSkill("qwen-image-cast").content.length).toBeLessThan(6000);
     expect(bundledSkill("studio-creation").content.length).toBeLessThan(6000);
     expect(bundledSkill("studio-model-setup").content.length).toBeLessThan(12000);
   });
@@ -151,9 +156,10 @@ describe("skills stay short and free of experiment logs", () => {
     expect(read("skills/qwen-image/SKILL.md")).not.toMatch(/\b20\d\d-\d\d-\d\d\b/);
   });
 
-  test("the core skill points to the craft skill for pose, proportion and ControlNet details", () => {
+  test("the core skill points to the on-demand skills instead of embedding their details", () => {
     const core = read("skills/qwen-image/SKILL.md");
-    expect(core).toContain("qwen-image-craft");
+    for (const name of ["qwen-image-craft", "qwen-image-refs", "qwen-image-cast"]) expect(core).toContain(name);
+    expect(core).not.toContain("### 角色（预设闭集）");
     expect(core).not.toContain("## 身形与比例提示词");
     expect(read("skills/qwen-image-craft/SKILL.md")).toContain("## 身形与比例提示词");
   });

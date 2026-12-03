@@ -17,7 +17,7 @@ whenToUse: 用户要求解释创作插件用法、选择出图路线、把参考
 
 **在路线之间怎么判断**：问自己「要不要锁住某个具体的人或物」。要锁就用 `edit` / `cast`；不锁就走纯文生图或风格 LoRA。**不要自创 LoRA 组合**，走 `qwen-image` 技能里的意图表。
 
-**要指定姿势/角度、控制身形比例、用 ControlNet 骨架或三视图时**，在 `qwen-image` 之后加载 `qwen-image-craft`。
+**按需加载的补充技能**（都在 `qwen-image` 之后）：用到参考图加载 `qwen-image-refs`，用到分组加载 `qwen-image-cast`，要指定姿势/角度、控制身形比例、用 ControlNet 骨架或三视图加载 `qwen-image-craft`。
 
 **意图表在哪**：具体 LoRA 组合、强度、触发词只写在 `qwen-image` 技能的「按意图选工作流」表里，本文不重复。
 

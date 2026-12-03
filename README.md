@@ -115,6 +115,8 @@ npm ci --ignore-scripts && npm run check && npm pack   # 得到 dsh-qwen-mlx-stu
 | [studio-model-setup](skills/studio-model-setup/SKILL.md) | 安装、升级、模型与连接诊断 |
 | [studio-creation](skills/studio-creation/SKILL.md) | 选择创作入口：直接出图，还是先找参考再编辑 |
 | [qwen-image](skills/qwen-image/SKILL.md) | 图像、编辑、资源、分组、预设、批量与任务恢复（判断正本） |
+| [qwen-image-refs](skills/qwen-image-refs/SKILL.md) | 读图补提示词、搜索与导入参考图（按需加载） |
+| [qwen-image-cast](skills/qwen-image-cast/SKILL.md) | 固定角色分组（按需加载） |
 | [qwen-image-craft](skills/qwen-image-craft/SKILL.md) | 姿势与角度、身形比例、ControlNet、三视图、评测（按需加载） |
 
 ## 实际图像示例

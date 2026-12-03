@@ -15,17 +15,12 @@ test("one skill source supplies DSH catalog, trigger and invocable content", () 
   const skill = bundledImageSkill();
   expect(skill).toMatchObject({ name: "qwen-image", invocation: { modelInvocable: true, userInvocable: true } });
   expect(skill.description).toContain("qwen_generate_image");
+  expect(skill.description).toContain("qwen_image_import");
   // 默认直接出图，但仍必须保留「只要文字就不生成」这条边界。
   expect(skill.whenToUse).toContain("只要提示词文字");
   expect(skill.whenToUse).toContain("直接出图");
   expect(skill.content).toContain("qwen_image_status");
-  expect(skill.description).toContain("qwen_image_import");
-  expect(skill.content).toContain("搜索参考图 → 导入 → 图生图");
-  expect(skill.content).not.toContain("让用户在「图像 → 创作 → 高级设置」选文件");
-  // 关键约束必须留在技能正文里：不许瞒着用户改道，但要给出可执行的判断与降级规范
-  expect(skill.content).toContain("不要**静默**改跑脚本");
-  expect(skill.content).toContain("先确认工具在不在");
-  expect(skill.content).toContain("API/qwen-studio/state".replace("API/", "api/"));
+  // 技能正文里的硬规则按 <!-- rule: id --> 标记在 tests/skill-rules.spec.ts 里检查，不在这里锁整句措辞。
   expect(() => parseImageSkill("---\nname: other\n---\nx")).toThrow();
   expect(() => parseImageSkill("---\nname: qwen-image\nname: qwen-image\n---\nx")).toThrow();
 });
@@ -129,33 +124,4 @@ test("a rejected or unconfirmed submission returns its task ID for recovery inst
       .rejects.toThrow(/任务 [a-f0-9]{32}.*qwen_image_status/);
     expect(post).toHaveBeenCalledTimes(1);
   } finally { await rm(dir, { recursive: true, force: true }); }
-});
-
-test("the skill tells the agent how to detect a stale session tool table", () => {
-  const skill = bundledImageSkill();
-  // 会话级工具表 + 插件存活探测 + 三种处置，缺一条都会让 Agent 误判成"环境问题"
-  expect(skill.content).toContain("会话创建时固定");
-  expect(skill.content).toContain("api/qwen-studio/state");
-  expect(skill.content).toContain("需新建会话");
-  expect(skill.content).toContain("降级链路");
-  // 姿势文字不得与骨架图矛盾
-  expect(skill.content).toContain("姿势文字必须与骨架图一致");
-  // 读图补提示词是 agent 职责，不是往分组里写死模板
-  expect(skill.content).toContain("读图补提示词");
-  expect(skill.content).toContain("不要把具体的身形/衣着/姿势描述写进分组模板");
-  // 读图必须给可执行步骤，否则 Agent 会自称看不见并开始猜
-  expect(skill.content).toContain("不要说自己看不见");
-  // 直读 ~/.dsh 会被沙箱拦，报错长得像权限问题；必须写清原因，否则会被误判成"没有视觉能力"
-  // 不能把某次用过的固定路径当成通用方法
-  expect(skill.content).not.toContain("/tmp/qwen-refs");
-  expect(skill.content).not.toContain("复制到 `/tmp`");
-  expect(skill.content).not.toContain("~/.dsh/qwen-studio/assets/images/<assetId>");
-  expect(skill.content).toContain("不要假定是");
-  expect(skill.content).toContain("private Bot");
-  expect(skill.content).toContain("不能写「这类图通常是什么」");
-  // 泛化描述会压过参考图 —— 这是跨所有 role 的原则，不只姿势
-  expect(skill.content).toContain("等 于主动放弃参考图的信息".replace(" ", ""));
-  expect(skill.content).toContain("无法观察时的正确处置");
-  // 「快速验证」不等于随便跑一张
-  expect(skill.content).toContain("「快速验证」是什么意思");
 });

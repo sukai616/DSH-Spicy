@@ -14,7 +14,7 @@
 ## 模型和创作任务
 
 - **安装者**先加载 [studio-model-setup](skills/studio-model-setup/SKILL.md)。按设备走 [Mac 图像](docs/SETUP.md)、[本机或远程 CUDA 图像](docs/REMOTE.md)。
-- **创作 Agent** 先看 [studio-creation](skills/studio-creation/SKILL.md)，工具与参数看 [qwen-image](skills/qwen-image/SKILL.md)，姿势/身形/ControlNet 细节看 [qwen-image-craft](skills/qwen-image-craft/SKILL.md)。
+- **创作 Agent** 先看 [studio-creation](skills/studio-creation/SKILL.md)，工具与参数看 [qwen-image](skills/qwen-image/SKILL.md)，参考图与读图看 [qwen-image-refs](skills/qwen-image-refs/SKILL.md)，分组看 [qwen-image-cast](skills/qwen-image-cast/SKILL.md)，姿势/身形/ControlNet 细节看 [qwen-image-craft](skills/qwen-image-craft/SKILL.md)。
 - **验收**先读连接和模型清单，再做用户要求的实际出图。分别报告界面/工具、模型文件、真实生成的状态。图片任务用图片 ID 恢复。
 
 ## 先确认环境，保留已有数据
@@ -65,7 +65,7 @@
 
 ## 在会话里工作：优先使用官方注册工具
 
-启用后自动注册 `qwen-image`、`qwen-image-craft`、`studio-creation`、`studio-model-setup` 四个技能，无需复制技能目录。`qwen-image` 是工具与参数的判断正本；`qwen-image-craft` 是姿势/身形/ControlNet/评测的细节手册，需要时再加载。工作流的完整参数说明见 [skills/qwen-image/SKILL.md](skills/qwen-image/SKILL.md)。共注册 15 个工具，分组与边界见 [docs/TOOLS.md](docs/TOOLS.md)；下面是出图最常用的六个：
+启用后自动注册六个技能，无需复制技能目录：`qwen-image`（工具与参数的判断正本）、`qwen-image-refs`（读图、搜图、导入）、`qwen-image-cast`（固定角色分组）、`qwen-image-craft`（姿势/身形/ControlNet/评测）、`studio-creation`（路线选择）、`studio-model-setup`（安装部署）。后三个之外的补充技能都是按需加载，核心规则仍在 `qwen-image`。工作流的完整参数说明见 [skills/qwen-image/SKILL.md](skills/qwen-image/SKILL.md)。共注册 15 个工具，分组与边界见 [docs/TOOLS.md](docs/TOOLS.md)；下面是出图最常用的六个：
 
 1. `qwen_image_connection`：读取运行位置和空闲时间；用户要求时实时切换。生成中不切换，不擅自跨后端重试。
 2. `qwen_image_resources`：查询真实 LoRA、输入图片和 `reference_edit.supported`。不要猜路径/资源 ID。
