@@ -124,6 +124,22 @@ describe("links and provenance", () => {
     expect(client).not.toContain('get("qwen-studio")');
   });
 
+  test("AGENTS.md does not point readers at files that ship only in the repo", () => {
+    // AGENTS.md 的读者包括安装者；它引用的路径必须真能被他们打开。
+    // docs/tests 是维护者手册，package.json 的 files 刻意不含它。
+    const agents = read("AGENTS.md");
+    const referenced = [...agents.matchAll(/docs\/[A-Za-z0-9/_.-]+\.md/g)].map((m) => m[0]);
+    const shipped = ["docs/*.md", "docs/plans/*.md", "docs/recipes/*.md"];
+    const covered = (path: string) =>
+      shipped.some((pattern) => {
+        if (pattern === "docs/*.md") return /^docs\/[^/]+\.md$/.test(path);
+        const dir = pattern.slice(0, pattern.lastIndexOf("/"));
+        return path.startsWith(dir + "/");
+      });
+    for (const path of referenced)
+      expect(covered(path), `AGENTS.md 引用了不随包分发的 ${path}`).toBe(true);
+  });
+
   test("the updater, market scripts and package metadata point at the same repository", () => {
     const repo = JSON.parse(read("package.json")).repository.url as string;
     expect(repo).toBe("git+https://github.com/sukai616/DSH-Spicy.git");
