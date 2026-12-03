@@ -1,16 +1,22 @@
 ---
 name: studio-creation
-description: Route a DSH creative request to Qwen images, MiniMax H3 clips or a reviewed multi-shot film. Pass an actual image attachment between tools.
-whenToUse: 用户要求解释创作插件用法、先画再拍、从一张图制作视频、选择单镜或长片流程时使用。
+description: Route a DSH creative request to the right Qwen Image workflow — plain text-to-image, multi-reference editing, masked inpaint, or reusable character groups. Pass an actual image attachment or resource id between tools.
+whenToUse: 用户要求解释创作插件用法、选择出图路线、把参考图接进编辑、复用固定角色，或问「这个功能该用哪条流程」时使用。
 ---
 
-# 从图像到影片
+# 创作入口：把请求路由到正确的出图路线
 
-只请求安装、连服务器或检查权重时，使用 `studio-model-setup`。用户只要提示词或分镜方案时，直接交付文字。开始创作后按以下入口工作。
+只请求安装、连服务器或检查权重时，使用 `studio-model-setup`。用户只要提示词或画面方案时，直接交付文字。开始创作后按以下路线选择。
 
-- **图像**。使用 `qwen-image`。外部图片先用 `qwen_image_import` 得到资源 ID，编辑前用 `qwen_image_resources` 确认当前后端支持所需模式。用 `qwen_generate_image` 提交，需要恢复时按返回的图像任务 ID 调 `qwen_image_status`。
-- **一张图接一镜**。从图像生成或状态工具的结果取 `attachment.attachmentId`（完整的 `sha256:…`），传给 `h3_generate_video.reference_images` 数组。在 prompt 用 `<Picture 1>` 指向这张图，交代动作、镜头运动和现场声音。选择 quality480 或 quality768。图像任务 ID、图库资源 ID、文件路径不能当作视频附件 ID。图像是身份或物体参考，首帧构图由 H3 生成。
-- **单镜视频**。使用 `h3-video`。无参考时可用 turbo480 做带声音的预览，再按要求做质量档；按原视频 ID 调 `h3_video_status`，完成后原样返回 playback_markdown。
-- **多镜头成片**。使用 `h3-long-film`。有固定角色时先存角色卡，再按目标时长创建一个项目，保留项目 ID。用 `h3_film_next` 推进，基于真实素材调用 `h3_film_review`，直到母版可播放。只在实际完成视听终审后登记最终意见。
+- **纯文生图**。直接 `qwen_generate_image(prompt=完整描述)`。默认 3:4 中档 896×1216、8 步、`text_encoder=full`。
+- **参考编辑 / 换装 / 改画风**。先用 `qwen_image_import` 拿到资源 ID，`qwen_image_resources` 确认 `reference_edit.supported`，再 `qwen_generate_image(source_image_id=..., reference_mode="edit")`。不要传 `change_strength`。
+- **多图参考（脸 + 身材 + 服装）**。`source_image_ids=[...]` 2–8 张 + `reference_mode="edit"`，prompt 里用 `<image1>`、`<image2>` 指代。有姿势图时姿势图必须排第一。
+- **局部重绘**。`source_image_id` + `mask_image_id`，白色区域重画、黑色保留。不与 `change_strength` 同用。
+- **固定角色反复出图**。先把素材归成「分组」（`qwen_image_cast`）：一个人的脸、身材、穿搭、场景放进同一组，按 role 分桶。之后 `qwen_generate_image(cast="名字")` 即可，不要手拼 ID。
+- **批量试稿**。`qwen_image_batch(jobs=[...])`，一次最多 100 条，服务端串行执行；提交后立刻返回 ID，用 `qwen_image_jobs` 查进度。
 
-例：「先画一只蓝瓷杯，再让杯口冒出热气，拍五秒。」先取 Qwen 完成图的附件 ID，然后调用 H3，秒数为 5，参考图为该 ID，提示词指定蒸汽上升与现场声。共用一块 GPU 时先等待上一任务完成。
+**在路线之间怎么判断**：问自己「要不要锁住某个具体的人或物」。要锁就用 `edit` / `cast`；不锁就走纯文生图或风格 LoRA。**不要自创 LoRA 组合**，走 `qwen-image` 技能里的意图表。
+
+**交接规则**：图片以附件形式回到对话，或返回 32 位任务 ID。拿它做下一轮时，`source_image_id` 用任务 ID 或资源 ID，**不要用文件路径**。
+
+例：「用德妮的脸配抖音A 的身材，画一张跪在浴室门口的。」→ 先 `qwen_image_cast(action="list")` 确认分组存在 → `qwen_generate_image(cast="德妮", extra="抖音A", prompt="……姿势与场景……")`。

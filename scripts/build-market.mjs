@@ -22,7 +22,7 @@ const versions=releases.filter(r=>!r.draft&&!r.prerelease&&/^v\d+\.\d+\.\d+$/.te
  return [{version,publishTimestamp:Math.floor(Date.parse(r.published_at)/1000),source:{type:'git',url:`https://github.com/${repo}`,commit},engines:{dsh:pkg.engines.dsh}}];
 });
 if(!versions.length)throw Error('No published precompiled market releases');
-const labels={video:{title:'MiniMax H3'},film:{title:{en:'Multi-shot film',zh:'多镜头成片'}},skills:{title:{en:'Agent skills',zh:'Agent 技能'}},mlx:{title:{en:'Apple Silicon / MLX',zh:'苹果本机 MLX'}},cuda:{title:{en:'Self-hosted CUDA',zh:'自部署 CUDA'}},lora:{title:'LoRA'},controlnet:{title:'ControlNet'},presets:{title:{en:'Presets',zh:'整套预设'}},editing:{title:{en:'Reference editing',zh:'原生参考编辑'}}};
+const labels={skills:{title:{en:'Agent skills',zh:'Agent 技能'}},mlx:{title:{en:'Apple Silicon / MLX',zh:'苹果本机 MLX'}},cuda:{title:{en:'Self-hosted CUDA',zh:'自部署 CUDA'}},lora:{title:'LoRA'},controlnet:{title:'ControlNet'},presets:{title:{en:'Presets',zh:'整套预设'}},editing:{title:{en:'Reference editing',zh:'原生参考编辑'}}};
 const icon='data:image/svg+xml;base64,'+Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#24262b"/><rect x="14" y="14" width="36" height="36" rx="7" fill="none" stroke="#93b4ff" stroke-width="3"/><circle cx="25" cy="25" r="4" fill="#93b4ff"/><path d="M17 45l12-13 8 8 6-6 7 10" fill="none" stroke="#93b4ff" stroke-width="3"/></svg>').toString('base64');
 const studioTitle = 'DSH-Spicy';
 const studioDescription = Object.fromEntries(['en','zh'].map(lang => [lang, JSON.parse(readFileSync(`locale/${lang}.json`, 'utf8')).meta.description]));

@@ -18,6 +18,9 @@ export interface CreationDraft {
   size: string;
   steps: number;
   seed: string;
+  /** 分组模式：非空时参考图与提示词段由后端按分组展开，手选图必须为空。 */
+  castId?: string;
+  castLabel?: string;
   sourceId: string;
   sourceName: string;
   additionalSourceIds: string[];
@@ -45,6 +48,8 @@ export const draftDefaults: CreationDraft = {
   size: "896x1216",
   steps: 8,
   seed: "",
+  castId: "",
+  castLabel: "",
   sourceId: "",
   sourceName: "",
   additionalSourceIds: [],
@@ -129,6 +134,7 @@ export function generationPayload(
   remote: boolean,
   id: string,
 ) {
+  const useCast = Boolean(draft.castId?.trim());
   const loras = draft.loras.filter((l) => l.enabled !== false),
     sourceId = draft.maskEnabled
       ? draft.maskSourceId || draft.sourceId
@@ -138,6 +144,8 @@ export function generationPayload(
   if (!["variation", "edit"].includes(draft.referenceMode ?? "variation")) throw Error("参考图模式无效");
   const additional = (draft.additionalSourceIds ?? []).filter(Boolean);
   const allSources = sourceId ? [sourceId, ...additional] : [];
+  if (useCast && (allSources.length || draft.controlEnabled || draft.maskEnabled))
+    throw Error("使用分组时不要再手动选择参考图、控制图或蒙版；分组会自带参考图");
   if (additional.length && (draft.referenceMode !== "edit" || draft.maskEnabled || draft.controlEnabled))
     throw Error("多图参考只用于原生参考编辑，不能叠加蒙版或结构控制");
   if (allSources.length > 8) throw Error("多图参考最多8张");
@@ -231,6 +239,7 @@ export function generationPayload(
   return {
     id,
     prompt: draft.prompt,
+    ...(useCast ? { cast: draft.castId!.trim() } : {}),
     ...(draft.imageMode && draft.imageMode !== "default" ? {image_mode: draft.imageMode} : {}),
     width,
     height,
@@ -244,7 +253,9 @@ export function generationPayload(
           text_encoder: draft.textEncoder,
         }
       : {}),
-    ...(allSources.length > 1
+    ...(useCast
+      ? {}
+      : allSources.length > 1
       ? { source_image_ids: allSources, reference_mode: "edit" as const }
       : sourceId
       ? {

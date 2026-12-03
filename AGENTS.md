@@ -1,26 +1,18 @@
 # DSH-Spicy · Agent 安装、配置与使用
 
-包名 `dsh-qwen-mlx-studio`（显示名「图像工坊」）。安装后打开左侧「图像工坊」，切换图像或视频；多镜头影片在对话中制作。这是面向 Apple Silicon 本机 MLX 的独立分叉，默认 8 步 Turbo、尺寸上限 4096，与上游 `dsh-qwen-mlx-studio` 不共享版本线。安装前可以直接阅读下面的技能，安装后由 DSH 注册。
-
-## 旧插件迁移与回退
-
-1. 用 DSH 的 `plugin_manager`、action=list_bundles 列出当前 profile。记录 Qwen 和两个旧 H3 bundle 的版本与启用状态。确认当前任务已结束；记录未完成工程 ID。保留原配置与数据。
-2. 从项目市场或 Release 安装编译后的 dsh-qwen-mlx-studio。若旧的 dsh-h3-video 或 dsh-h3-film-local 仍在所选 bundle 清单，合并包分别让它们提供单镜或长片工具。升级完成后，用 set_bundle 将实际存在的这两个旧包 enabled 设为 false。使用 bundle 开关，勿只关闭其中的 plugin entry。
-3. 按宿主提示重新加载合并包或在合适时手动重开 DSH。验证只出现一个「图像工坊」入口，能看到 qwen_generate_image、h3_generate_video、h3_film_create 和下面五个技能。旧工具名、视频 API、连接、角色库、工程与媒体目录继续使用。DSH 启用状态发生变化后要重新加载，运行中的插件在加载时读取 bundle 清单。
-4. 旧长片配置中的 bridge 如指向原自定义文件则继续使用。希望使用包内版本时，先备份自己的 film.json，再仅移除 bridge 字段，保留原 Python、data_home、project_root、volume、voice、path。新装用户无需设置 bridge。
-5. 回退时恢复之前的 Qwen 版本及旧 bundle 原有启用状态，再重新加载。保留现有工程、模型权重、附件及配置。
+包名 `dsh-qwen-mlx-studio`（显示名「图像工坊」）。安装后打开左侧「图像工坊」。这是面向 Apple Silicon 本机 MLX 的独立分叉，默认 8 步 Turbo、尺寸上限 4096，与上游 `dsh-qwen-mlx-studio` 不共享版本线。安装前可以直接阅读下面的技能，安装后由 DSH 注册。
 
 ## 帮新用户从零安装
 
 选择存放权重的目录时，先实测工作区或当前 DSH 数据卷的空间与写权限。数据卷空间充足时可使用 `Join-Path $env:DSH_HOME models-runtime`。保留其他账户与不可读目录的原有权限。
 
-先读 [部署技能](skills/studio-model-setup/SKILL.md)。按实际系统、GPU、显存、磁盘与“是否必须同机”选择后端，主动上网核对当日官方安装说明和模型文件。Windows 同机图像与视频按 [Windows 双模型部署](docs/WINDOWS-LOCAL.md) 执行。交付时列出所用版本、实际 DSH profile、首张 PNG 和首个有声 MP4 的结果。Mac 的 MLX 路线负责图像，H3 的当前工作流需要 Windows NVIDIA；Linux、AMD 或较小显存应分别核对支持范围。
+先读 [部署技能](skills/studio-model-setup/SKILL.md)。按实际系统、GPU、显存、磁盘与“是否必须同机”选择后端，主动上网核对当日官方安装说明和模型文件。Windows 同机部署按 [Windows 本机部署](docs/WINDOWS-LOCAL.md) 执行。交付时列出所用版本、实际 DSH profile 与首张 PNG 的结果。macOS 走 MLX 路线；Linux、AMD 或较小显存应分别核对支持范围。
 
 ## 模型和创作任务
 
-- **安装者**先加载 [studio-model-setup](skills/studio-model-setup/SKILL.md)。按设备走 [Mac 图像](docs/SETUP.md)、[本机或远程 CUDA 图像](docs/REMOTE.md)、[H3 与剪辑环境](docs/H3-SETUP.md)。
-- **创作 Agent** 先看 [studio-creation](skills/studio-creation/SKILL.md)。[qwen-image](skills/qwen-image/SKILL.md) 管图像；[h3-video](skills/h3-video/SKILL.md) 管单镜；[h3-long-film](skills/h3-long-film/SKILL.md) 管人物、分镜、审片及交付。
-- **验收**先读连接和模型清单，再做用户要求的实际样片。分别报告界面/工具、模型文件、真实生成、母版审片的状态。图片任务用图片 ID 恢复，单镜用视频 ID，整片用项目 ID。
+- **安装者**先加载 [studio-model-setup](skills/studio-model-setup/SKILL.md)。按设备走 [Mac 图像](docs/SETUP.md)、[本机或远程 CUDA 图像](docs/REMOTE.md)。
+- **创作 Agent** 先看 [studio-creation](skills/studio-creation/SKILL.md)，图像细节看 [qwen-image](skills/qwen-image/SKILL.md)。
+- **验收**先读连接和模型清单，再做用户要求的实际出图。分别报告界面/工具、模型文件、真实生成的状态。图片任务用图片 ID 恢复。
 
 ## 先确认环境，保留已有数据
 
@@ -37,7 +29,7 @@
 - 手动下载：从 Releases 取 `dsh-qwen-mlx-studio-<版本>.tgz` 和 `SHA256SUMS.txt`，核对该文件对应的一行 SHA256。校验文件还列出了固定下载名的同内容安装包，不能因没有下载另一个别名文件就忽略真正的校验失败。
 - 安装命令：`dsh plugin --profile <实际profile> add <安装包绝对路径>`。macOS 没有全局 dsh 时，使用 `/bin/sh "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile <实际profile> add <安装包绝对路径>`。
 - 预编译 tgz 安装不需要全局 npm、tsc 或 Git；市场使用 Git 来源，因此需有可用的 Git（没有时用 tgz）。模型权重另行准备。源码开发才需要 Node.js 和 `npm ci --ignore-scripts && npm run check`。
-- 桌面 Agent 可用 `plugin_manager` 的 `install_bundle` 安装已校验的本地 TGZ。随后检查当前会话是否已注册图像和视频工具，已就绪就继续部署。宿主提示必须重新加载时由用户选择合适的时机。
+- 桌面 Agent 可用 `plugin_manager` 的 `install_bundle` 安装已校验的本地 TGZ。随后检查当前会话是否已注册图像工具，已就绪就继续部署。宿主提示必须重新加载时由用户选择合适的时机。
 - 远程 Qwen 网关是独立 Python 进程；改网关代码后用 部署时由用户设置的 Windows 计划任务 重启，不要用 SSH 里直接 `Start-Process`（会话结束会被回收）。
 
 ## 本机 Mac：完整模型与 Python 环境
@@ -97,6 +89,19 @@
 图库通过目录监听、活动任务刷新和最长 30 秒对账维持增量索引；健康与进度轮询使用版本/增量响应，不重复发送全部历史图片。切换页面和会话不会取消任务。
 
 ## 开发、测试、发布
+
+**本机开发用 link 模式，不要用 tgz**。profile 的 `package.json` 把插件依赖写成：
+
+```json
+"dsh-qwen-mlx-studio": "link:/绝对路径/DSH-Spicy-upstream"
+```
+
+这样 `node_modules/dsh-qwen-mlx-studio` 是指向源码仓库的符号链接，`skills/`、`docs/`、`backend/` 改动即时可见，只需 `npm run build` 更新 `lib/`，再重启 DSH。**不要再手工 `cp -R skills/* <profile>/skills/`**——过去靠复制同步，改文档忘记同步就会让 Agent 读到旧版本。
+
+代价与注意：
+- 仓库路径被移动或删除，插件立即失效；换机器或发布分发时仍用 tgz。
+- 回滚：把依赖改回 `file:<tgz 绝对路径>` 后 `pnpm install`。
+- 桌面 profile 不要用 `dsh plugin` 子命令，只能改 `package.json` + `pnpm install`。
 
 `npm run check`、`npm run check:privacy`、`npm run check:package`。隐私检查只允许标准网络校验范围/测试保留地址，不允许个人目录、私有部署 IP 或令牌。使用 `QWEN_PRIVATE_MARKERS` 环境变量做本机额外扫描，绝不把真实标记写进源码或日志。提交前检查 git diff；CI 不加载模型、不开 SSH、不运行 GPU 推理。
 

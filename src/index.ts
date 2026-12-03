@@ -22,6 +22,8 @@ import { API, active } from "./shared.js";
 import { deleteInputAsset, receiveAsset } from "./assets.js";
 import { resolveConfig } from "./resolved-config.js";
 import { listResources } from "./resources.js";
+import { withCast } from "./cast-expand.js";
+import { checkCastBook, groupsUsing, loadCastCatalog, mergePrompt, mutateCastBook, readCastBook, resolveCast, castGroup, slug } from "./cast.js";
 import {
   readPresets,
   mutatePresets,
@@ -100,6 +102,7 @@ export function apply(ctx: Context, config: Config = {}) {
     "settings",
     "resources",
     "presets",
+    "cast",
   ])
     ctx.effect(
       () =>
@@ -158,8 +161,17 @@ export function apply(ctx: Context, config: Config = {}) {
                 return json(200, await listResources(resolveConfig(current())));
               if (route === "resources" && req.method === "POST") {
                 const data = await body(req);
-                if (data.action === "delete" && data.confirm === true)
-                  return json(200, await deleteInputAsset(dir, String(data.id ?? "")));
+                if (data.action === "delete" && data.confirm === true) {
+                  const target = String(data.id ?? "");
+                  // 分组引用的是资源 id；删掉后分组会指向不存在的图，出图才报错。
+                  // 这里提前拦住，并说明该先去哪个分组移除。
+                  const used = groupsUsing(await readCastBook(dir), target);
+                  if (used.length)
+                    throw Error(
+                      `这张图被 ${used.map((g) => `「${g.label}」（${g.roles.join("/")}）`).join("、")} 引用，删除后这些分组会失效；先在分组里移除它再删`,
+                    );
+                  return json(200, await deleteInputAsset(dir, target));
+                }
                 throw Error("资源操作无效；删除需要明确确认");
               }
               if (route === "presets") {
@@ -182,6 +194,79 @@ export function apply(ctx: Context, config: Config = {}) {
                 }
               }
 
+              if (route === "cast") {
+                const effective = resolveConfig(current());
+                if (req.method === "GET") {
+                  // check=1 才算 issues：算 issues 需要 listResources 扫全部导入资源，
+                  // 而创作页的「从分组开始」下拉只要 id/label，不该为它付这份成本。
+                  const book = await readCastBook(dir);
+                  const wantsCheck = /[?&]check=1(?:&|$)/.test(req.url ?? "");
+                  if (!wantsCheck) return json(200, { ...book, issues: [] });
+                  const { catalog } = await loadCastCatalog(dir, effective);
+                  return json(200, { ...book, issues: checkCastBook(book, catalog).issues });
+                }
+                const { book, catalog } = await loadCastCatalog(dir, effective);
+                const data = await body(req, 1024 * 1024);
+                const action = String(data.action ?? "");
+                if (action === "resolve") {
+                  if (!Number.isInteger(data.revision) || data.revision !== book.revision)
+                    throw Error("分组已在其他地方更新，请刷新后重试");
+                  return json(200, resolveCast(
+                    book,
+                    catalog,
+                    String(data.name ?? ""),
+                    data.pose ? String(data.pose) : undefined,
+                    undefined,
+                    {
+                      ...(Number.isInteger(data.per_role) ? { perRole: data.per_role } : {}),
+                      ...(Array.isArray(data.roles) ? { roles: data.roles } : {}),
+                      ...(Array.isArray(data.tags) ? { tags: data.tags } : {}),
+                    },
+                  ));
+                }
+                if (action === "check") return json(200, checkCastBook(book, catalog));
+                if (action === "delete") {
+                  if (data.confirm !== true) throw Error("删除分组需要明确确认");
+                  if (!Number.isInteger(data.revision) || data.revision !== book.revision)
+                    throw Error("分组已在其他地方更新，请刷新后重试");
+                  const removed = await mutateCastBook(dir, (state) => {
+                    const target = state.groups.find((group) => group.id === data.id || group.label === data.name);
+                    if (!target) throw Error("分组不存在");
+                    state.groups = state.groups.filter((group) => group !== target);
+                    return target;
+                  });
+                  return json(200, { deleted: { id: removed.id, label: removed.label } });
+                }
+                if (!["save", "rename"].includes(action)) throw Error("分组操作无效");
+                if (!Number.isInteger(data.revision) || data.revision !== book.revision)
+                  throw Error("分组已在其他地方更新，请刷新后重试");
+                const saved = await mutateCastBook(dir, (state) => {
+                  const existing = data.id
+                    ? state.groups.find((group) => group.id === data.id)
+                    : undefined;
+                  const group = castGroup(
+                    {
+                      id: existing?.id ?? slug(String(data.label ?? data.name ?? "")),
+                      label: data.label ?? data.name,
+                      aliases: data.aliases ?? existing?.aliases ?? [],
+                      note: data.note ?? existing?.note,
+                      members: data.members ?? existing?.members ?? [],
+                      prompt: mergePrompt(existing?.prompt ?? {}, data.prompt),
+                      loras: data.loras ?? existing?.loras ?? [],
+                      size: data.size ?? existing?.size,
+                    },
+                    existing?.id,
+                  );
+                  if (existing) state.groups[state.groups.indexOf(existing)] = group;
+                  else {
+                    if (state.groups.some((item) => item.id === group.id))
+                      throw Error(`分组 id ${group.id} 已存在`);
+                    state.groups.push(group);
+                  }
+                  return group;
+                });
+                return json(200, { revision: (await loadCastCatalog(dir, effective)).book.revision, group: saved });
+              }
               if (route === "assets-upload" && req.method === "POST") {
                 if (worker.mode() === "remote" && !await worker.capabilities())
                   throw Error("该远程服务不支持高级资源，请使用 Qwen 网关");
@@ -254,11 +339,12 @@ export function apply(ctx: Context, config: Config = {}) {
               }
               if (route === "check" && req.method === "POST")
                 return json(200, await worker.check());
-              if (route === "jobs" && req.method === "POST")
-                return json(
-                  202,
-                  await worker.post("/v1/jobs", await body(req), true),
-                );
+              if (route === "jobs" && req.method === "POST") {
+                // 面板提交与工具提交走同一套分组展开，避免两条路径行为不一致。
+                const raw = (await body(req)) as Record<string, any>;
+                const expanded = await withCast(worker, raw);
+                return json(202, await worker.post("/v1/jobs", expanded.args, true));
+              }
               if (route === "action" && req.method === "POST") {
                 const data = await body(req);
                 if (data.action === "unload")

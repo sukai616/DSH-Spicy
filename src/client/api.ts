@@ -8,17 +8,29 @@ export class APIError extends Error {
   }
 }
 export async function request<T>(path: string, data?: unknown): Promise<T> {
-  const r = await fetch(
-    `${API}/${path}`,
-    data === undefined
-      ? { cache: "no-store", signal: AbortSignal.timeout(5000) }
-      : {
-          method: "POST",
-          signal: AbortSignal.timeout(["presets", "updates"].includes(path) ? 240000 : 15000),
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(data),
-        },
-  );
+  let r: Response;
+  try {
+    r = await fetch(
+      `${API}/${path}`,
+      data === undefined
+        ? { cache: "no-store", signal: AbortSignal.timeout(5000) }
+        : {
+            method: "POST",
+            signal: AbortSignal.timeout(["presets", "updates", "cast"].includes(path) ? 240000 : 15000),
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(data),
+          },
+    );
+  } catch (error) {
+    // 超时/断网必须抛出可读错误：静默失败会让人以为「点了没反应」。
+    const name = (error as { name?: string })?.name;
+    if (name === "TimeoutError" || name === "AbortError")
+      throw new APIError(`请求 ${path} 超时，服务可能正忙；稍后重试`, 0);
+    throw new APIError(
+      `无法连接本地服务：${error instanceof Error ? error.message : String(error)}`,
+      0,
+    );
+  }
   let value: any;
   try { value = await r.json(); }
   catch {

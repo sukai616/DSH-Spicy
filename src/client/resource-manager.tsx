@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Check, Copy, RefreshCw, Trash2 } from "lucide-react";
-import type { AssetKind } from "../assets.js";
+import type { AssetKind, InputAsset } from "../assets.js";
 import type { Resource, ResourceCatalog } from "../resources.js";
 import { AssetUpload } from "./asset-upload.js";
 import { imageURL, request } from "./api.js";
 import { ParameterHelp } from "./parameter-help.js";
+import { CastManager } from "./cast-manager.js";
+import { GroupAssignDialog } from "./group-assign.js";
 
 /** 资源库：只列本机导入的单张素材；删除即真删托管副本，外部文件不动。 */
 const GROUPS = [
@@ -45,7 +47,10 @@ export function ResourceManager({ onClose }: { onClose(): void }) {
     [pending, setPending] = useState<Resource | null>(null),
     [importKind, setImportKind] = useState<AssetKind>("source"),
     [copied, setCopied] = useState(""),
-    [loaded, setLoaded] = useState(false);
+    [loaded, setLoaded] = useState(false),
+    /** 刚导入完、等待决定是否加入分组的那批图。 */
+    [justImported, setJustImported] = useState<InputAsset[] | null>(null),
+    [castToken, setCastToken] = useState(0);
   const refresh = useCallback(
     () =>
       request<ResourceCatalog>("resources")
@@ -120,6 +125,14 @@ export function ResourceManager({ onClose }: { onClose(): void }) {
         <p className="q2-muted">
           {items.length} 个素材 · 共 {size(total)}。生成的作品在图库，不在这里。
         </p>
+        {loaded && (
+          <CastManager
+            catalog={items}
+            disabled={busy}
+            reloadToken={castToken}
+            onChanged={() => void refresh()}
+          />
+        )}
         <div className="q2-import-toolbar">
           <span className="q2-field-title">
             导入图片
@@ -144,7 +157,10 @@ export function ResourceManager({ onClose }: { onClose(): void }) {
             maxFiles={8}
             disabled={busy}
             onError={setError}
-            onAssets={() => void refresh()}
+            onAssets={(assets) => {
+              void refresh();
+              if (assets.length) setJustImported(assets);
+            }}
           />
         </div>
         {error && (
@@ -249,6 +265,18 @@ export function ResourceManager({ onClose }: { onClose(): void }) {
           </section>
         )}
       </div>
+      {justImported && (
+        <GroupAssignDialog
+          assets={justImported}
+          onClose={() => setJustImported(null)}
+          onDone={() => {
+            setJustImported(null);
+            void refresh();
+            setCastToken((n) => n + 1);
+          }}
+        />
+      )}
+
       {pending && (
         <div
           className="q2-confirm-backdrop"

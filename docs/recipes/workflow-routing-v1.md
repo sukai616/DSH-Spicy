@@ -1,5 +1,15 @@
 # 生图工作流路由（按意图匹配）
 
+> **两份文档的职责边界**（改之前先看这里，避免又漂移）
+>
+> | 内容 | 唯一真相源 | 本文的角色 |
+> |---|---|---|
+> | 意图分流、LoRA 组合、模型参数真值（步数/guidance/text_encoder/尺寸规则） | `skills/qwen-image/SKILL.md` | 不重复，只在路线里引用 |
+> | 命令骨架、参数起点、实测数据、失败模式、验收步骤 | **本文** | 操作正本 |
+>
+> 本文曾与 SKILL 各维护一份意图表，已经漂移过两次（1024 vs 1536、edit 是否强制 full）。
+> **不要再往本文加意图表**——要改组合先改 SKILL，这里只写「按 SKILL 的 X 行执行」。
+
 收到生图请求时，先用 [`skills/qwen-image/SKILL.md`](../../skills/qwen-image/SKILL.md) 的意图表定位路线，再回本文查命令骨架与参数。**不要从头试起，也不要混用两条路线的参数。**
 
 **默认直接出图**：用户表达生图意图就直接提交，不要先反问参数、也不要用文字方案代替图片。参数只从插件里真实存在的资源与官方预设里选——先 `qwen_image_resources` 查真实 LoRA 与资源 ID，查不到的名字不许写进 `lora_paths`；用户直接给的参考图/LoRA 先用 `qwen_image_import` 导入（LoRA 用 `kind="lora"` + 本机 `.safetensors` 路径，≤2GB）再选。只有用户明确只要提示词文字、只讨论方案、或只检索已有图片时不生成。
@@ -8,42 +18,52 @@
 
 ## 全局前提（所有路线共用）
 
+> 参数真值以 [`SKILL.md`](../../skills/qwen-image/SKILL.md) 为准；本表是速查副本，改参数先改 SKILL。
+
 | 项 | 值 | 说明 |
 |---|---|---|
 | steps | **8** | 蒸馏模型的固定调度，调高是负收益 |
 | guidance | **1** | Turbo 强制，改不了 |
 | negative_prompt | **不传** | 本机对负面词几乎无响应，改写为正面断言 |
-| text_encoder | **full（默认）** | 完整 Qwen3-VL-8B（约 17.5GB）。中文提示词、画面里的文字/数字、要交付的定稿必须用它。`small`（Qwen3.5-0.8B + 158M text-fusion）峰值约省 5GB、更快，但**仅英文可靠、数字会错、细节下降**；`reference_mode=edit` 与结构控制强制 full。换档会重载模型，同一批任务必须同档。旧的「全局必带」结论已证伪 |
+| text_encoder | **full（默认）** | 完整 Qwen3-VL-8B（约 17.5GB）。中文提示词、画面里的文字/数字、要交付的定稿必须用它。`small`（Qwen3.5-0.8B + 158M text-fusion）峰值约省 5GB、更快，但**仅英文可靠、数字会错、细节下降**；`reference_mode=edit` 与结构控制建议 full（结构控制在服务端取不到 small 的视觉能力；edit 已不再强制，但中文与定稿必须 full）。换档会重载模型，同一批任务必须同档。旧的「全局必带」结论已证伪 |
 | 试稿分辨率 | 512×768 | 约 5 分钟/张 |
-| 生产分辨率 | 1536×2048 | 身份约 0.61，稳定高于 0.5，可直接定稿；显存峰值 33.7GB，24GB 机器注意 OOM |
-| 尺寸上限 | schema 256–4096、16 倍数 | 超出被拒绝；但画质收益在 **2560×2560** 封顶，再大只涨耗时与显存 |
+| 连戏/偷窥中档（推荐） | **768×1376**（9:16，32 倍数） | 约 14 分钟/张；strip_bath 连戏默认档 |
+| 生产分辨率 | 1536×2048 / 官方 9:16 **1536×2752** | 身份约 0.61；官方档本机约 **35–40 分钟/张**，勿默认 |
+| 尺寸上限 | schema 256–4096、16 倍数；edit 要 **32 倍数** | 画质收益在 **2560×2560** 封顶，再大只涨耗时与显存 |
 
 `small` 档（`small_text_encoder=True`）**不支持** `auto_mask` / `enhance_prompt` / `verify`（源码强制互斥），但参考图与 LoRA 完全可用；默认 `full` 没有这个限制。
 
 **生成必须串行，一次只跑一个。** 本机 24GB 统一内存装不下两个 edit（单张峰值约 13GB），并发会互相抢内存卡在早期步数——实测 4 个进程同时跑，两个卡在 2/8 步十几分钟不出图，看着像任务失败。这条**已在代码里强制**：服务端线程池固定 `max_workers=1`，`qwen_image_batch` 不再接受 `max_parallel`。队列容量上限 **100** 个未完成任务，满了立即拒绝并提示用 `qwen_image_jobs` 查看。要对比多个方案就一次性排进队列逐个跑，不要试图并发。
 
-## 配方速查（意图 → 确定的 LoRA 组合）
+## 配方速查
 
-这张表与 `SKILL.md` 的意图表同源。**一行就是完整配方，照做，不要临时改组合。**
+意图 → 模式 → LoRA 组合 → prompt 要点，**统一见 [`SKILL.md` 的「按意图选工作流」表](../../skills/qwen-image/SKILL.md#按意图选工作流)**。那里是唯一真相源，本文件不再维护第二份。
 
-| 意图 | 模式 | LoRA（照抄） | prompt 要点 |
-|---|---|---|---|
-| 指定姿势（含极端）+ 脸要像 | `edit` | mva@0.6 + vnccs@0.5 + consistency@0.5 | `<mva> full body view.` 开头 |
-| 1:1 复刻现成照片姿态 | `controlnet` | 无 | OpenPose 彩色骨架 @0.5，身份必丢 |
-| 只要脸像，姿势随意 | `edit` | 无 | 身份 0.531 最高，脸裁到只剩脸 |
-| 纯文生图 / 场景 / 物件 / 海报 | txt2img | 无 | 五层骨架 |
-| 皮肤质感 / 雀斑毛孔（不锁身份） | txt2img | turbo8@0.5 + anything2real@0.3 | =「纪实真实」 |
-| 产品 / 建筑 / 杂志硬照 | txt2img | turbo8@0.3 + photo-aesthetics@0.5 | =「商业锐利」 |
-| 平滑干净的网红脸 | txt2img | turbo8@0.5 + casual-phone@0.5 | **必须加 `lbxstyle`** |
-| 风格化（黏土 / 动漫 / 插画） | txt2img | 单个风格 LoRA | 不叠加其他 |
-| 换装 | `edit` | 无 | 文字写服装，不喂图 |
-| 换机位 | `edit` | anyangle@0.9 | 文字配合 |
-| 精确服装 / 身材 | txt2img 或 `edit` | 主方案三件或全无 | 写进提示词 |
-| 改背景 / 道具 | `controlnet` + mask | 无 | 不重绘人脸 |
-| 多参考图 | `edit` | mva@0.6 + vnccs@0.5 | 脸图第一，全脱敏 |
-| 三视图锁身份+身材 | `edit` | 无（未实测） | `<image1>`/`<image2>`/`<image3>` = 正/侧/背；2–8 张；不能配 CN/蒙版 |
+下面各「路线」只补充 SKILL 表里放不下的东西：命令骨架、参数起点、实测数据、失败模式与验收。
 
-**表里没有的意图**：按「要不要锁身份」二分——锁身份必须 `edit` 且不加风格 LoRA；不锁才用风格类。
+## 路线：偷窥 / 连戏序列（2026-12-03 strip_bath_pjs）
+
+**适用**：多张同一角色、同一场景推进（脱衣→淋浴→睡衣→卧床），要脸像+身材稳+偷窥机位。
+
+**流程硬规则**：
+1. **禁止** `qwen_image_batch` 一次全提——每张完成后目视，再改下一张 prompt 单独提交。
+2. 当前 beat 出问题 **不返工**；修正写进下一 slot 或另开 redo 槽，原槽标 `superseded`。
+3. 默认尺寸 **768×1376**（中档 9:16）；官方 1536×2752 仅用户点名。
+4. `source_image_ids=[脸, 身]`，`reference_mode=edit`，`text_encoder=full`，`scheduler=linear`，LoRA 主方案三件。
+
+**每张 prompt 必带**：
+- `<mva> full body view.` 开头
+- `Face identity MUST match <image1> exactly`
+- `copy <image2> proportions literally: soft but not slim, soft but not heavy`
+- `flat clean stomach, NO pregnancy curve, NO soft pooch`
+- `NO pinched / NO wasp / NO sharp hourglass`
+- 机位：`candid voyeur` / doorway crack；`she does not know she is watched`
+- **禁用**：eye contact、smile into lens、looking back over shoulder、walking toward lens
+- 行走写 `walking AWAY`；侧躺写 `LYING ON SIDE ON BED`；穿衣写 `fabric mid-pull`
+
+**模型硬偏置（prompt 禁令多次仍复现）**：过肩回头、朝镜头走。失败时改构图（背影只露半脸、强制 away、强制 LYING），不要在同一 beat 反复抽卡。
+
+**失败模式速查**：偏瘦 ← 反腰过度；孕肚 ← soft belly 语言；沙漏漏斗 ← 硬数字腰臀；站立自拍 ← 未写 LYING；抱头定妆 ← 未写 mid-pull。
 
 ## 路线一：姿势 + 身份 + 全身（最常用）
 
@@ -193,6 +213,39 @@ mflux-generate-qwen-2.1 --model ~/.dsh/qwen-studio/models/qwen-image-2.1 --quant
 ## 路线九：局部重绘
 
 只在 controlnet 变体内可行（`--image-path --mask-image --controlnet-image-path`），但**无身份参考**，破坏身份（22 岁 → 40 岁）。只修背景/衣物/道具，**绝不重绘人脸**。
+
+## 路线十：固定角色 / 分组复用（cast）
+
+**一个分组 = 一个主体的全部素材**（3 张脸 + 2 张身材 + 1 个场景），组内按 role 分桶。
+
+```text
+qwen_image_cast(action="create", label="德妮")
+qwen_image_cast(action="add", name="德妮", role="face",  asset_ids=[F1,F2,F3], tags=["特写"])
+qwen_image_cast(action="add", name="德妮", role="body",  asset_ids=[B1,B2],     tags=["全身"])
+qwen_image_cast(action="add", name="德妮", role="scene", asset_ids=[CAFE],      tags=["咖啡店"])
+
+qwen_generate_image(cast="德妮", prompt="她跪在浴室门口。")
+qwen_generate_image(cast="德妮", pose="跪姿库", roles=["face","body"], prompt="……")
+```
+
+**两层标签体系**（构建提示词的关键）：
+
+| 层 | 取值 | 作用 |
+|---|---|---|
+| `role` 角色 | 预设闭集：pose/face/body/outfit/scene/style | **决定提示词句式**（脸→match exactly，身材→copy proportions，场景→background per） |
+| `tags` 标签 | 自由文本 | **只给人检索**，绝不进提示词 |
+
+role 必须闭集：AI 要知道「这张图驱动哪句约束」才能构建提示词。tags 必须自由：你要能表达「这是她的纹身特写」。
+
+**图序固定** `pose → face → body → outfit → scene → style`，姿势必须在 `<image1>`。
+
+**每角色默认取 1 张**（`per_role` 调高，8 张总上限）。同角色多张对一致性无帮助，只会挤掉其它桶。
+
+**写 prompt 用 `{{face}}` / `{{body}}`**，不要写死 `<imageN>`——组合一变编号就位移，且**不报错，只会静默串味**。
+
+**核对素材**：`resolve` 输出每张图的 `kind`、尺寸、标签。`role` 与 `kind` 多对多、不硬校验，但 `pose` 最好用 `control`，`face` 要挑脸占比大的图（全身照当 face 锁不住身份），`mask` 不该进分组。
+
+**排错**：**不强制角色齐全**，单角色分组合法，需要时用 `roles=...` 组合别的分组补足。`check` 只报真问题：资源已删除、超张数、`pose` 用了非骨架图。**同一张脸可跨多个分组复用**（同人不同身材/场景），不报警。`where asset_id=...` 反查引用，**删资源前先查**。
 
 ## 评测
 

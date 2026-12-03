@@ -16,7 +16,7 @@ const host: UserConfig = {
   format: ["esm"],
   platform: "node",
   // Resolve host services from DSH instead of bundling another host runtime.
-  external: [/^@deepseek-ai\//, /^dsh-qwen-mlx-studio\/(video|film)-host$/],
+  external: [/^@deepseek-ai\//],
   target: "es2024",
   fixedExtension: false,
   dts: false,

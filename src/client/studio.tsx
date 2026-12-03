@@ -94,6 +94,8 @@ function dispatch(payload: unknown) {
 export function Studio() {
   const privacy = usePrivacyGallery();
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  /** 可用于出图的分组（资源库 → 分组）。 */
+  const [castGroups, setCastGroups] = useState<Array<{ id: string; label: string; count: number }>>([]);
   const closeAdvanced = useCallback(() => setAdvancedOpen(false), []);
   const [resourcesOpen, setResourcesOpen] = useState(false);
   const closeResources = useCallback(() => setResourcesOpen(false), []);
@@ -233,6 +235,20 @@ export function Studio() {
       localStorage.setItem(DRAFT, JSON.stringify(value));
       return value;
     });
+  useEffect(() => {
+    let alive = true;
+    request<{ groups: Array<{ id: string; label: string; members: unknown[] }> }>("cast")
+      .then((value) => {
+        if (alive)
+          setCastGroups(
+            value.groups.map((g) => ({ id: g.id, label: g.label, count: g.members.length })),
+          );
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
   useEffect(() => {
     if (localStorage.getItem(DRAFT)) return;
     let alive = true;
@@ -552,6 +568,49 @@ export function Studio() {
           />
           <div className="q2-editor">
             <div className="q2-editor-scroll">
+              {castGroups.length > 0 && (
+                <div className="q2-cast-row">
+                  <span className="q2-field-title">从分组开始</span>
+                  <select
+                    aria-label="从分组开始"
+                    value={draft.castId ?? ""}
+                    onChange={(e) => {
+                      const chosen = castGroups.find((g) => g.id === e.target.value);
+                      update({
+                        castId: e.target.value,
+                        castLabel: chosen?.label ?? "",
+                        // 分组自带参考图，手选的图必须清空，避免两套来源打架
+                        ...(e.target.value
+                          ? {
+                              sourceId: "",
+                              sourceName: "",
+                              additionalSourceIds: [],
+                              additionalSourceNames: [],
+                              controlId: "",
+                              controlEnabled: false,
+                              maskId: "",
+                              maskEnabled: false,
+                              maskSourceId: "",
+                              maskSourceName: "",
+                            }
+                          : {}),
+                      });
+                    }}
+                  >
+                    <option value="">不使用（手动选图）</option>
+                    {castGroups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.label}（{g.count} 张）
+                      </option>
+                    ))}
+                  </select>
+                  {draft.castId && (
+                    <small className="q2-muted">
+                      参考图与提示词段由分组自动展开；手选图已清空
+                    </small>
+                  )}
+                </div>
+              )}
               <label className="q2-prompt-label">
                 画面描述
                 <textarea

@@ -6,12 +6,12 @@
   "author": "sukai616",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/sukai616/DSH-Spicy.git"
+    "url": "git+https://github.com/kingcharleslzy-ai/DSH-Spicy.git"
   },
   "bugs": {
-    "url": "https://github.com/sukai616/DSH-Spicy/issues"
+    "url": "https://github.com/kingcharleslzy-ai/DSH-Spicy/issues"
   },
-  "homepage": "https://github.com/sukai616/DSH-Spicy#readme",
+  "homepage": "https://github.com/kingcharleslzy-ai/DSH-Spicy#readme",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
   "exports": {
@@ -106,11 +106,7 @@
     "inpainting",
     "private-gallery",
     "self-hosted",
-    "minimax-h3",
-    "video-generation",
-    "reference-to-video",
     "storyboard",
-    "filmmaking",
     "comfyui",
     "agent-skills",
     "dsh",

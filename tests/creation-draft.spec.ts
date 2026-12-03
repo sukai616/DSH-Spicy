@@ -333,3 +333,42 @@ test("reusing a job keeps its encoder tier instead of silently downgrading", () 
   // 历史任务没有该字段时按 full，不能猜成 small。
   expect(reuseDraft(make(undefined) as never, false).textEncoder).toBe("full");
 });
+
+test("panel draft can submit a cast instead of hand-picked images", () => {
+  const base = {
+    ...draftDefaults,
+    prompt: "她跪在浴室门口",
+    castId: "g0abc",
+    castLabel: "德妮",
+  };
+  const payload = generationPayload(base, false, "id1") as any;
+  expect(payload.cast).toBe("g0abc");
+  expect(payload.source_image_id).toBeUndefined();
+  expect(payload.source_image_ids).toBeUndefined();
+  expect(payload.reference_mode).toBeUndefined();
+  expect(payload.prompt).toBe("她跪在浴室门口");
+});
+
+test("cast mode refuses a hand-picked reference image", () => {
+  const base = {
+    ...draftDefaults,
+    prompt: "x",
+    castId: "g0abc",
+    sourceId: "a".repeat(32),
+  };
+  expect(() => generationPayload(base, false, "id")).toThrow(/不要再手动选择/);
+});
+
+test("cast mode still allows overriding LoRA and size explicitly", () => {
+  const base = {
+    ...draftDefaults,
+    prompt: "x",
+    castId: "g0abc",
+    size: "768x1376",
+    loras: [{ path: "/tmp/a.safetensors", name: "a", scale: 0.7, enabled: true }],
+  };
+  const payload = generationPayload(base, false, "id") as any;
+  expect(payload.cast).toBe("g0abc");
+  expect(payload.lora_paths).toEqual(["/tmp/a.safetensors"]);
+  expect([payload.width, payload.height]).toEqual([768, 1376]);
+});

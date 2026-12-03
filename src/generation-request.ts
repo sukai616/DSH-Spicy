@@ -52,8 +52,10 @@ export function generationPayload(args: GenerationArgs, id: string) {
     id,
     prompt: args.prompt,
     ...(args.image_mode ? { image_mode: args.image_mode } : {}),
-    width: args.width ?? 1024,
-    height: args.height ?? 1024,
+    // 默认与面板、SKILL 文档一致：3:4 中档 896×1216（均为 32 的倍数）。
+    // 曾经这里是 1024×1024，导致「按文档不传尺寸」实际拿到正方形，和文档不符。
+    width: args.width ?? 896,
+    height: args.height ?? 1216,
     steps: args.steps ?? 8,
     seed: args.seed ?? null,
     ...(args.source_image_ids?.length

@@ -9,6 +9,9 @@ export interface Resource {
   kind: "lora" | "source" | "control" | "mask" | "image";
   name: string;
   bytes: number;
+  /** 图片原始宽高（仅图片类资源有）；用于让 Agent 判断这张图适不适合某个 role。 */
+  width?: number;
+  height?: number;
   origin: "imported" | "default" | "custom" | "gallery";
   path?: string;
   fingerprint?: string;
@@ -112,6 +115,8 @@ export async function listResources(
         name: String(meta.name || id),
         bytes: info.size,
         origin: "imported",
+        ...(Number.isFinite(meta.width) ? { width: Number(meta.width) } : {}),
+        ...(Number.isFinite(meta.height) ? { height: Number(meta.height) } : {}),
       });
     } catch {
       warnings.push("输入资源不可用：" + id.slice(0, 8));

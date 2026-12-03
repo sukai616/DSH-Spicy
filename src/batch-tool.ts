@@ -6,6 +6,8 @@ import { recordInvocation } from "./invocations.js";
 import type { Worker } from "./worker.js";
 import { generationParameters } from "./generation-parameters.js";
 import { generationPayload, newJobId, validateGeneration, type GenerationArgs } from "./generation-request.js";
+import { expandCastArgs, loadCastCatalog } from "./cast.js";
+import { resolveConfig } from "./resolved-config.js";
 
 const output = {
   schema: {
@@ -44,7 +46,15 @@ export function registerBatchTool(ctx: Context, worker: Worker) {
         description: "1–100 independent jobs. Each item requires prompt and accepts the same generation parameters as qwen_generate_image.",
         items: {
           type: "object",
-          properties: generationParameters,
+          properties: {
+            cast: { type: "string", description: "Optional group name; expands to that group's images by role, prompt sentences, default LoRAs and size. Same semantics as qwen_generate_image cast." },
+            pose: { type: "string", description: "Only with cast: pose group name or 32-character control asset id, placed first as <image1>." },
+            extra: { type: "string", description: "Only with cast: comma-separated extra group names merged into the main group." },
+            roles: { type: "array", items: { type: "string" }, description: "Only with cast: restrict to these roles." },
+            tags: { type: "array", items: { type: "string" }, description: "Only with cast: pick only members with any of these tags." },
+            per_role: { type: "integer", description: "Only with cast: images per role, default 1." },
+            ...generationParameters,
+          },
           additionalProperties: false,
         },
       },
@@ -56,12 +66,21 @@ export function registerBatchTool(ctx: Context, worker: Worker) {
       // 不再等待空位：服务端接收即入队（单 worker 串行执行），这里只负责把任务提交完。
       // deadline 只用于确认「任务已被服务端记录」的短暂轮询，与单张耗时无关。
       const dir = worker.directory(), deadline = Date.now() + jobs.length * 60 * 1000;
+      // 只有真的用了 cast 才读分组库，普通批量文生图不额外读盘。
+      const usesCast = jobs.some((job: any) => job && typeof job.cast === "string" && job.cast.trim());
+      const castState = usesCast
+        ? await loadCastCatalog(dir, resolveConfig(worker.transportConfig()))
+        : null;
       const accepted: Array<{ index: number; id: string; seed?: number }> = [];
       const failed: Array<{ index: number; error: string }> = [];
       for (const [index, raw] of jobs.entries()) {
         exec.signal.throwIfAborted();
-        const args = raw as GenerationArgs;
+        let args = raw as GenerationArgs;
         try {
+          if (castState && (raw as any).cast) {
+            const expanded = expandCastArgs(raw as Record<string, any>, castState.book, castState.catalog);
+            args = expanded.args as unknown as GenerationArgs;
+          }
           if (!args.prompt?.trim()) throw Error("prompt 不能为空");
           validateGeneration(args);
           // 队列满由服务端以 202 前的校验拒绝（pending >= MAX_QUEUE），这里不预判，

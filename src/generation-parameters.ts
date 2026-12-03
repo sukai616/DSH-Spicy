@@ -8,12 +8,12 @@ export const generationParameters = {
         },
         width: {
           type: "integer",
-          description: "Width in pixels, 256–4096, multiple of16; default1024.",
+          description: "Width in pixels, 256–4096, multiple of16 (32 for reference_mode=edit); default 896 (3:4 medium).",
         },
         height: {
           type: "integer",
           description:
-            "Height in pixels, 256–4096, multiple of16; default1024.",
+            "Height in pixels, 256–4096, multiple of16 (32 for reference_mode=edit); default 1216 (3:4 medium).",
         },
         steps: {
           type: "integer",

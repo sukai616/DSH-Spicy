@@ -6,6 +6,10 @@ whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成
 
 # 图像：生成与任务恢复
 
+> **本文是判断正本**：意图分流、LoRA 组合、模型参数真值（步数 / guidance / text_encoder / 尺寸规则）都以这里为准。
+> 命令骨架、完整实测数据、失败模式与验收步骤在 [`docs/recipes/workflow-routing-v1.md`](../../docs/recipes/workflow-routing-v1.md)，本文不复制。
+> **改组合先改这里**，再去 workflow 更新对应路线；两边都写一遍就会漂移（已经发生过两次）。
+
 ## 执行路由
 
 用户要出图时，使用已注册的 `qwen_generate_image`。它统一管理任务、按需启动、会话进度、图片附件与图库；提示词类技能负责画面描述，执行仍走此工具。若本技能正文已经完整注入，不重复加载。
@@ -36,11 +40,27 @@ whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成
 | 精确服装 / 身材 | txt2img 或 `edit` | 主方案三件或全无 | 写进提示词，喂图会稀释身份 |
 | 改背景 / 道具（不动人） | `controlnet` + mask | 无 LoRA | 破坏身份，绝不重绘人脸 |
 | 多参考图（脸+身材+服装） | `edit` | mva@0.6 + vnccs@0.5 | 无姿势图时脸图第一；有姿势图时姿势图第一，三图全脱敏 |
+| 偷窥/连戏序列（身份+身材） | `edit` | mva@0.6 + vnccs@0.5 + consistency@0.5 | 一步一张；脸+身双参；写清机位与「不知被看」；见下节 |
+| **「用某个人」/ 固定角色反复出图** | `edit`（cast） | 分组自带或主方案三件 | **`cast="名字"`**，不要手拼 ID；角色桶决定图序与句式，见「分组」节 |
+| 三视图锁身份 + 身材（未实测） | `edit` | **无 LoRA** | `<image1>`/`<image2>`/`<image3>` = 正/侧/背；2–8 张；不能配 CN/蒙版；见「三视图」节 |
 | 要验证生成结果 | — | — | 先目视排除明显失败，再跑 `eval_std.py` |
 
 **选择规则**：表里没有的意图，按「要不要锁身份」二分——要锁身份就必须走 `edit` 且不加风格 LoRA；不锁身份才用风格类。**不要自创组合**。
 
 **姿势硬规则（容易踩）**：用 `edit` 保持姿势时，**姿势图必须放 `source_image_ids` 第一位，且 prompt 必须写一句具体姿势文字**（例如「跪在地上，右手扶头，左手放在左大腿上」）。只写「follow `<image1>`」「按 `<image1>` 的姿势」这类话**会退回默认站姿**——2026-12-02 本机 small 档同 seed 对照：无姿势文字→站姿，补姿势文字→跪姿（右手扶头、左手放腿）完全复现。图序对但姿势丢了，先查这句文字有没有写。
+
+**偷窥 / 连戏序列（2026-12-03 strip_bath_pjs 实测）**：
+
+1. **禁止 `qwen_image_batch` 一次全提**。每张出图后先目视（身材/脸朝向/表情/走位），再把修正写进**下一 slot** 的 prompt，单独 `qwen_generate_image`。
+2. **当前场景出问题不返工、不重复测同一 beat**；弱图另开 redo 槽，原槽标 `superseded`。
+3. **尺寸**：连戏交付默认 **9:16 中档 `768×1376`**（32 倍数）。官方 `1536×2752` 约 35–40 分钟/张，只在用户明确要求官方档时用。
+4. **双参**：`source_image_ids=[脸, 身]`，`reference_mode=edit`，`text_encoder=full`，`scheduler=linear`，LoRA 照抄主方案三件。
+5. **机位必写**：`candid voyeur` / dark doorway crack / closet-slat peep；她 **does not know she is watched**。
+6. **永久禁用**（写进每张 prompt）：eye contact、smile into lens、`head turned over shoulder` / looking back / 回头过肩、rear smiling、`soft rounded belly` / slight pooch（会出孕肚）。
+7. **行走**：写清 `walking AWAY from camera`；禁止 `walking toward lens`（模型强偏朝镜头，禁令多次仍复现）。
+8. **脸**：每张写 `Face identity MUST match <image1> exactly`；每张换不同 head yaw / gaze / expression，避免继承脸图正面微笑。
+9. **体量双向**：`copy <image2> literally` — soft but not slim, soft but not heavy；`continuous waist-hip`，NO pinched / NO wasp / NO sharp hourglass；flat stomach，NO pregnancy curve。反腰过度会偏瘦，反沙漏不够会孕肚/沙漏漏斗。
+10. **模型硬偏置（prompt 不够时改构图）**：过肩回头、朝镜头走——禁令可复现仍失败；侧躺必须写 `LYING ON SIDE ON BED`（否则易成站立看手机）；穿衣写 `fabric mid-pull`（否则易成双手抱头定妆）。
 
 **三条通用铁律**：① **文本编码器默认 `full`（完整 Qwen3-VL-8B）**。只有同时满足「快速试稿 + 英文提示词 + 画面里不需要文字或数字 + 不是原生参考编辑/结构控制」才显式传 `text_encoder="small"`（Qwen3.5-0.8B + text-fusion，峰值约省 5GB、更快）；`small` **只对英文可靠**，数字会渲染错、细节明显下降，中文提示词与要交付的定稿一律 `full`。旧的「`--small-text-encoder` 全局必带」结论已证伪，不要再照做；② 除主方案三件与表内成对组合外，任何附加 LoRA 都稀释身份，要别的效果就另起任务；纯文生图直接 base + 8 步；③ 参考图串味靠裁不靠提示词，提高分辨率完全无效。
 
@@ -103,7 +123,7 @@ whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成
 - 参考变体：source_image_id + change_strength，不保证换画风或精准局部编辑；测试中即使换 prompt，也可能强烈重建照片。
 - 原生参考编辑：source_image_id + reference_mode="edit" + linear。当前后端 reference_edit.supported 必须为 true；把图片同时送入视觉/文本条件与参考潜变量，完整步数从噪声生成。用于“转水彩、换颜色、按指令改图”，不使用 change_strength，不与 ControlNet/蒙版混用，支持同一 LoRA 通道。32倍数尺寸。本机使用 QwenImage21Edit，需要完整视觉编码器；纯文本导出不可用。不支持时说明返回的 reason，而非自动切换后端。旧预设未保存该字段时仍为 variation。保存和复用 edit 预设时保留 reference_mode，不补入 change_strength。
 - **本机 Turbo 权重不传 negative_prompt，guidance 也固定为 1**：它是 cfg1 权重，mflux 在采样前就调 `Qwen21TurboScheduler.check_generate`，`guidance != 1` 直接抛 `Qwen-Image-2.1-Turbo runs without CFG`；插件后端在 `validate()` 阶段就拒绝负向词与非 1 的 guidance，报错会说明改法，不必等采样。要避免某元素请改写成正面描述（把「不要太紧」写成「宽松、面料不贴腿」）。远程质量档才支持负向词，CFG 只在负向词非空且大于 1 时生效。切回基础权重（`QWEN_MODEL_FAMILY=qwen-image-2.1`）后恢复真 CFG，此时负向词会自动把 guidance 抬到 2.5。scheduler 在本机默认 linear。
-- **文本编码器 `text_encoder` 默认 `full`（完整 Qwen3-VL-8B）**，插件高级设置只提供 full / small 两档。只有同时满足「快速试稿 + 英文提示词 + 画面里不需要文字或数字 + 非原生参考编辑/非结构控制」才传 `small`。`small` 换成 Qwen3.5-0.8B + 158M text-fusion 适配器，峰值内存约省 5GB、出图更快，但代价明确：**提示词必须是英文**（中文不可用）、画面里的数字可能渲染错、细节明显下降。中文提示词、要交付的定稿、`reference_mode="edit"`、ControlNet 与蒙版一律用 `full`（edit 与结构控制在服务端会被强制成 full）。换档会重载模型，同一批任务必须保持同一档。
+- **文本编码器 `text_encoder` 默认 `full`（完整 Qwen3-VL-8B）**，插件高级设置只提供 full / small 两档。只有同时满足「快速试稿 + 英文提示词 + 画面里不需要文字或数字 + 非原生参考编辑/非结构控制」才传 `small`。`small` 换成 Qwen3.5-0.8B + 158M text-fusion 适配器，峰值内存约省 5GB、出图更快，但代价明确：**提示词必须是英文**（中文不可用）、画面里的数字可能渲染错、细节明显下降。中文提示词、要交付的定稿、`reference_mode="edit"`、ControlNet 与蒙版一律用 `full`（结构控制在服务端取不到 small 编码器的视觉能力；edit 自 mflux 某版起 small 自带视觉塔，服务端不再强制，但中文与定稿仍必须 full）。换档会重载模型，同一批任务必须保持同一档。
 - linear 为默认。结构控制或蒙版只能用 linear；另外两个调度器仅用于支持的普通文生图。先看资源查询或预设加载返回的 remote_capabilities：配套 Qwen 网关支持 LoRA、ControlNet、蒙版、参考变体和三个调度器；普通 OpenAI Images API 仍只有基础文生图。不得静默丢弃高级预设参数。
 - 未指定 seed 表示随机；固定 seed 便于比较。**步数更多是负收益**（见上书「一次创作」第 2 条），不要建议用户调高。保存完成图会保留其实际种子；若用户要随机种子预设，改用 settings 保存并省略 seed。
 - 缺失资源时 load 返回 issues 且不提供可提交 settings，先重新选择或移除缺失项。冲突时重新 list 核对，不用旧 revision 循环重试。不要删用户图库或移动资源来解决预设错误。
@@ -183,6 +203,17 @@ so waist to hip is a gentle continuous slope rather than a sharp hourglass break
 ```
 
 第 ④ 层最容易漏。它是“臀部臃肿但其他地方太骨感”的唯一成因——模型把臀和腿当两个独立部件渲染。
+
+**体量双向（2026-12-03 连戏实测）**：只写 anti-wasp 会塌成偏瘦；只堆 soft belly 会出孕肚/ bloating。正确写法：
+
+```
+FIGURE — copy <image2> proportions literally: soft but not slim, soft but not heavy.
+Flat clean stomach, NO rounded belly, NO bloating, NO pregnancy curve, NO soft pooch.
+Softly defined waist NOT pinched NOT wasp NO sharp hourglass — waist nearly continuous with hip.
+Do NOT slim her below <image2>. Do NOT invent plus-size silhouette.
+```
+
+**永久禁用词**：`soft rounded belly` / `slight pooch`（会出孕肚）；单独的硬数字腰臀锚点（会出夸大沙漏）。
 
 **三个反面词**：`slim overall`/`slim thighs`（腿细成棍）、单独的 `very round full seat`（只给体积不给位置）、无高度约束的 `wide rounded hips`（宽度向下铺）。要“健康有肉”用：
 
@@ -345,6 +376,74 @@ Qwen 2.1 原生支持多图编辑，**本机与配套远程网关都可用**。`
 
 通用多图操作示例见 [多图编辑](../../docs/recipes/garment-swap-v1.md)。不同参考图可能互相影响；先明确每张图负责的主体、物品或风格，并检查输出，不承诺固定成功率。参考图宽高比不同时可能中心裁切，注意边缘内容。
 
+## 分组：一个主体一套素材，组内按角色分桶（qwen_image_cast）
+
+**分组 = 一个主体的全部素材**。同一个人的 3 张脸、2 张身材、1 个场景放**同一个分组**，组内按角色分小桶。之后说「用德妮出图」，就拿到她全部相关素材。
+
+### 角色（预设闭集）与标签（自定义）——两层，别混
+
+这是构建提示词的核心问题，答案是**两层不是二选一**：
+
+**第一层 `role`：预设闭集，决定 AI 用哪句提示词**
+
+| role | 提示词句式（默认） | 作用 |
+|---|---|---|
+| `pose` | `Pose exactly as <imageN>, with the body position described below.` | 姿势锚，必须配具体姿势文字 |
+| `face` | `Face identity MUST match <imageN> exactly — same facial structure, same eyes, same lips.` | 身份锚 |
+| `body` | `FIGURE — copy <imageN> proportions literally: ...` | 身形锚 |
+| `outfit` | `Outfit per <imageN> — keep the cut, fabric and drape as shown.` | 服装锚 |
+| `scene` | `Background and lighting per <imageN>.` | 背景锚 |
+| `style` | `Visual style per <imageN>.` | 画风锚 |
+
+**为什么必须闭集**：每个 role 对应模型不同的行为——脸要 `match exactly`、身材要 `copy proportions`、场景要 `background per`。开放自定义的话，AI 看到「图A是特写」无法判断该用哪套句式，只能瞎猜。
+
+**第二层 `tags`：自定义自由文本，只给人检索**
+
+「左脸」「纹身」「咖啡店」这类。**标签绝不进提示词**，只在你指定 `tags=["侧脸"]` 时用来筛成员。
+
+**如果全用自定义标签**：AI 无法构建提示词，因为不知道哪张图该驱动哪句约束。
+**如果全用预设**：你没法表达「这是她的纹身特写」。所以两层缺一不可。
+
+### 用法
+
+```text
+# 建组并加成员（同一人，多角色）
+qwen_image_cast(action="create", label="德妮", aliases=["deni"])
+qwen_image_cast(action="add", name="德妮", role="face", asset_ids=[FACE1, FACE2, FACE3],
+                tags=["特写"])
+qwen_image_cast(action="add", name="德妮", role="body", asset_ids=[BODY1, BODY2], tags=["全身"])
+qwen_image_cast(action="add", name="德妮", role="scene", asset_ids=[CAFE], tags=["咖啡店"])
+
+# 出图：直接给名字
+qwen_generate_image(cast="德妮", prompt="她跪在浴室门口，右手扶墙。")
+```
+
+**图序固定** `pose → face → body → outfit → scene → style`。姿势必须在 `<image1>`（edit 模式硬要求），否则姿势退回默认站姿。
+
+**每角色默认取 1 张**（`per_role` 可调，8 张总上限）。3 张脸不会都用上——同角色多张对一致性没帮助，只会挤掉其它角色。
+
+**上限**：每个分组最多 **12 个成员**（写入时拒绝，读时 `check` 兜底）、每个成员最多 12 个标签、全库最多 200 个分组。
+
+**筛选**：`roles=["face","body"]` 只取这些桶；`tags=["侧脸"]` 只取带该标签的成员；`extra="场景组"` 把另一个分组的成员并进来。
+
+**写 prompt 用 `{{face}}` / `{{body}}` 占位符**，会替换成真实 `<imageN>`。组合一变编号就位移，写死必然错位且不报错。
+
+**逐角色改句式**：`qwen_image_cast(action="update", prompt={face: "Keep her exact face from {{face}}, no drift."})`，留空则用默认句式。
+
+**先看一眼再生成**：`qwen_image_cast(action="resolve")` 会为每张图返回 `kind`、`width`×`height` 和 `tags`。`role` 与 `kind` 是**多对多**关系（一张 `source` 全身照既可以是 body 也可以是 outfit，真人姿势照也能当 pose），所以写入时不做硬校验——但你要在 resolve 的输出里自己核对：
+- `role=pose` 最好是 `control`（线稿/骨架）
+- `role=face` 要选脸占比大的图；1224×2688 的全身照当 face 会锁不住身份，先提醒用户补特写
+- `control` 图用在 `face`/`body`/`outfit` 通常不合适，`mask` 图不该出现在任何 role
+
+**体检**：**不强制角色齐全**——只放脸、只放身材、只放姿势或只放场景都是合法分组，需要时用 `roles=...` 再组合另一个分组补足。`check` 只报真正的问题：成员资源已删除、超张数上限、`pose` 角色放了非骨架图。
+
+**同一张脸可以出现在多个分组里**：同一个人配不同身材、不同场景做多套造型是正常用法（如「德妮-瘦」「德妮-丰满」共用同一张脸图，各配不同 body），不报警也不做「是否同一人」的内容判断。`where asset_id=<id>` 反查引用，**删资源前先查**。
+
+**面板**：
+- 资源库 → 顶部「分组」：新建/编辑分组，按角色分小桶显示，可给成员打标签
+- 资源库 → 导入图片后：弹窗询问「加入哪个分组 / 什么角色」，也能直接新建分组；点「跳过」图片照常留在资源库
+- 创作页 → 顶部「从分组开始」：选一个分组直接出图，参考图与提示词段自动展开（手选图会被清空）
+
 ### 三视图锁身份 + 身材（起步配置，未做定量实测）
 
 用正面、侧面、背面三张同角色图作为身份与体型参考：
@@ -400,7 +499,7 @@ Qwen 2.1 原生支持多图编辑，**本机与配套远程网关都可用**。`
 
 工具遵循 DSH 权限；不自动公开图片、切换服务或改变调用模型的行为规则。图片由工具的附件/演示卡片显示；不要把宿主返回的本机 attachment 存储路径手写成 Markdown 图片链接，尤其是含空格的 Windows 路径。视觉质量依据实际返回结果判断，不声称看见尚未生成的图片。切换 LoRA 组合时由后端重新加载模型，避免残留；Agent 不手动卸载服务或改运行文件。
 
-本机原生编辑保留当前模型目录和同一 LoRA 通道，但编辑与文生图使用不同模型实例，切换时卸载前一个实例。完整采样、不启用 step cache、Turbo 或自动重试；前缀 KV 复用不跳过采样步。参考输入按 1024 像素面积预算预处理；不要声称相同种子跨后端像素相同。
+本机原生编辑保留当前模型目录和同一 LoRA 通道，但编辑与文生图使用不同模型实例，切换时卸载前一个实例。完整采样、不启用 step cache、Turbo 或自动重试；前缀 KV 复用不跳过采样步。参考输入按 `QWEN_EDIT_RESOLUTION`（默认 1536）像素面积预算预处理；不要声称相同种子跨后端像素相同。
 
 ## 插件安装与维护边界（2.19.0）
 
