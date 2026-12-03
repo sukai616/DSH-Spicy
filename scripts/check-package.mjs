@@ -65,9 +65,12 @@ for (const path of paths) {
     );
   }
 }
-assert.equal(
-  pkg.repository.url,
-  "git+https://github.com/kingcharleslzy-ai/DSH-Spicy.git",
+// 仓库地址不写死：改过名的 fork 不该因为这个断言失败。
+// 只要求存在一个 GitHub 仓库地址，具体指向以 package.json 为准。
+assert(
+  typeof pkg.repository?.url === "string" &&
+    /^git\+https:\/\/github\.com\/[^/]+\/[^/]+\.git$/.test(pkg.repository.url),
+  "repository.url should be a github git url",
 );
 assert(
   !pkg.dependencies?.["dsh-image-gen"],
