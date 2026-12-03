@@ -137,6 +137,14 @@ describe("skills stay short and free of experiment logs", () => {
     }
   });
 
+  test("the documented skill count matches the registered skills", () => {
+    const numeral = "零一二三四五六七八九十"[skillNames.length]!;
+    expect(read("AGENTS.md")).toContain(`注册${numeral}个技能`);
+    expect(read("docs/SETUP.md")).toContain(`${numeral}个技能`);
+    for (const name of skillNames) expect(read("AGENTS.md"), name).toContain(`\`${name}\``);
+    for (const name of skillNames.filter((n) => n.startsWith("qwen-image-"))) expect(read("README.md"), name).toContain(`skills/${name}/SKILL.md`);
+  });
+
   test("length budgets keep the injected skill text small", () => {
     // 技能正文会整篇注入上下文；实验数据放进 docs/，不要让它重新长回去。
     expect(bundledSkill("qwen-image").content.length).toBeLessThan(18000);

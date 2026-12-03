@@ -177,4 +177,4 @@ SSH 首次信任主机密钥、配置公钥登录，都要先在终端手工完�
 
 ## 7. 让其他文字模型调用
 
-插件启用后注册全部图像工具（见 [TOOLS.md](TOOLS.md)）与六个技能（`qwen-image`、`qwen-image-refs`、`qwen-image-cast`、`qwen-image-craft`、`studio-creation`、`studio-model-setup`）。是否触发取决于模型能力、提示词与权限设置；左侧「图像」直接创作始终可用。
+插件启用后注册全部图像工具（见 [TOOLS.md](TOOLS.md)）与七个技能（`qwen-image`、`qwen-image-refs`、`qwen-image-cast`、`qwen-image-craft`、`qwen-image-comic`、`studio-creation`、`studio-model-setup`）。是否触发取决于模型能力、提示词与权限设置；左侧「图像」直接创作始终可用。

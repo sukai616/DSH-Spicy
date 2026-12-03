@@ -19,7 +19,8 @@ const rules: Record<string, { skill: string; tokens: string[] }> = {
 
 /** 分格叙事的硬规则：标记在 comic 技能里，核心技能只保留一句指向。 */
 const comicRules: Record<string, string[]> = {
-  "comic-experiments-first": ["cast", "character-sheet-qwen21-edit", "eval_std.py", "耗时", "场景"],
+  "comic-panel-unit": ["qwen_generate_image", "qwen_image_batch", "整页", "任务 ID"],
+  "comic-default-route": ["cast=", "未验证", "前 2 格", "链式", "character-sheet-qwen21-edit"],
   "comic-estimate-first": ["估", "6 格"],
   "comic-lock-before-draw": ["审批", "分镜表", "重绘"],
   "comic-action-column": ["看得见", "后期叠加"],

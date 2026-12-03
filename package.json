@@ -37,6 +37,7 @@
     "backend/normalize_image.py",
     "scripts/setup-local.sh",
     "docs/*.md",
+    "docs/plans/*.md",
     "NOTICE",
     "CHANGELOG.md",
     "backend/qwen_gateway.py",
