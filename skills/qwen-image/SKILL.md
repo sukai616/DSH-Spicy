@@ -123,7 +123,7 @@ whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成
 - 参考变体：source_image_id + change_strength，不保证换画风或精准局部编辑；测试中即使换 prompt，也可能强烈重建照片。
 - 原生参考编辑：source_image_id + reference_mode="edit" + linear。当前后端 reference_edit.supported 必须为 true；把图片同时送入视觉/文本条件与参考潜变量，完整步数从噪声生成。用于“转水彩、换颜色、按指令改图”，不使用 change_strength，不与 ControlNet/蒙版混用，支持同一 LoRA 通道。32倍数尺寸。本机使用 QwenImage21Edit，需要完整视觉编码器；纯文本导出不可用。不支持时说明返回的 reason，而非自动切换后端。旧预设未保存该字段时仍为 variation。保存和复用 edit 预设时保留 reference_mode，不补入 change_strength。
 - **本机 Turbo 权重不传 negative_prompt，guidance 也固定为 1**：它是 cfg1 权重，mflux 在采样前就调 `Qwen21TurboScheduler.check_generate`，`guidance != 1` 直接抛 `Qwen-Image-2.1-Turbo runs without CFG`；插件后端在 `validate()` 阶段就拒绝负向词与非 1 的 guidance，报错会说明改法，不必等采样。要避免某元素请改写成正面描述（把「不要太紧」写成「宽松、面料不贴腿」）。远程质量档才支持负向词，CFG 只在负向词非空且大于 1 时生效。切回基础权重（`QWEN_MODEL_FAMILY=qwen-image-2.1`）后恢复真 CFG，此时负向词会自动把 guidance 抬到 2.5。scheduler 在本机默认 linear。
-- **文本编码器 `text_encoder` 默认 `full`（完整 Qwen3-VL-8B）**，插件高级设置只提供 full / small 两档。只有同时满足「快速试稿 + 英文提示词 + 画面里不需要文字或数字 + 非原生参考编辑/非结构控制」才传 `small`。`small` 换成 Qwen3.5-0.8B + 158M text-fusion 适配器，峰值内存约省 5GB、出图更快，但代价明确：**提示词必须是英文**（中文不可用）、画面里的数字可能渲染错、细节明显下降。中文提示词、要交付的定稿、`reference_mode="edit"`、ControlNet 与蒙版一律用 `full`（结构控制在服务端取不到 small 编码器的视觉能力；edit 自 mflux 某版起 small 自带视觉塔，服务端不再强制，但中文与定稿仍必须 full）。换档会重载模型，同一批任务必须保持同一档。
+- **文本编码器 `text_encoder` 默认 `full`（完整 Qwen3-VL-8B）**，插件高级设置只提供 full / small 两档。只有同时满足「快速试稿 + 英文提示词 + 画面里不需要文字或数字 + 非原生参考编辑/非结构控制」才传 `small`。`small` 换成 Qwen3.5-0.8B + 158M text-fusion 适配器，峰值内存约省 5GB、出图更快，但代价明确：**提示词必须是英文**（中文不可用）、画面里的数字可能渲染错、细节明显下降。中文提示词、要交付的定稿、`reference_mode="edit"`、ControlNet 与蒙版一律用 `full`（**edit 与结构控制在服务端会被强制成 full**，这是实测结论——small 在原生参考编辑下身份与细节明显劣化）。换档会重载模型，同一批任务必须保持同一档。
 - linear 为默认。结构控制或蒙版只能用 linear；另外两个调度器仅用于支持的普通文生图。先看资源查询或预设加载返回的 remote_capabilities：配套 Qwen 网关支持 LoRA、ControlNet、蒙版、参考变体和三个调度器；普通 OpenAI Images API 仍只有基础文生图。不得静默丢弃高级预设参数。
 - 未指定 seed 表示随机；固定 seed 便于比较。**步数更多是负收益**（见上书「一次创作」第 2 条），不要建议用户调高。保存完成图会保留其实际种子；若用户要随机种子预设，改用 settings 保存并省略 seed。
 - 缺失资源时 load 返回 issues 且不提供可提交 settings，先重新选择或移除缺失项。冲突时重新 list 核对，不用旧 revision 循环重试。不要删用户图库或移动资源来解决预设错误。
@@ -425,6 +425,15 @@ qwen_generate_image(cast="德妮", prompt="她跪在浴室门口，右手扶墙�
 **上限**：每个分组最多 **12 个成员**（写入时拒绝，读时 `check` 兜底）、每个成员最多 12 个标签、全库最多 200 个分组。
 
 **筛选**：`roles=["face","body"]` 只取这些桶；`tags=["侧脸"]` 只取带该标签的成员；`extra="场景组"` 把另一个分组的成员并进来。
+
+**跨分组按角色拼**：分组引用支持 `分组名:role1|role2` 后缀，让这个分组只贡献指定角色。这是「A 的脸 + B 的身材 + B 的姿势」唯一的正确写法——直接 `cast=A extra=B` 会让 A 先占满每个角色，B 的图被跳过：
+
+```text
+qwen_generate_image(cast="抖音2:face", extra="抖音a:body|pose", prompt="……")
+# → <image1>=pose(抖音a) <image2>=face(抖音2) <image3>=body(抖音a)
+```
+
+role 拼错会直接报错，不会静默退化成「不限定」。
 
 **写 prompt 用 `{{face}}` / `{{body}}` 占位符**，会替换成真实 `<imageN>`。组合一变编号就位移，写死必然错位且不报错。
 

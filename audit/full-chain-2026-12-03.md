@@ -122,12 +122,13 @@
 
 ---
 
-### P1-3 文档与实现不符：edit 是否强制 full
+### P1-3 edit 是否强制 full（二次判定：以实测为准，强制）
 
-- 文档（两处）：「`reference_mode=edit` 与结构控制在服务端会被**强制成 full**」
-- 代码：`text_encoder_mode()` 注释明确「edit 的 small 自带 12 层视觉塔，可以直接用它……不再把 edit 写死成 full」
+- 文档（两处）与 `tests/test_worker.py::test_edit_forces_full` 都要求 edit 强制 full
+- 代码 `text_encoder_mode()` 在某次改动中去掉了强制，注释称「small 自带视觉塔，不再写死」
+- **用户判定：edit 强制 full 是实测结论**
 
-**修复**：文档改为「结构控制取不到 small 的视觉能力；edit 已不再强制，但中文与定稿必须 full」。
+**修复（方向纠正）**：不是改文档迁就代码，而是恢复 `text_encoder_mode()` 对 `reference_mode=edit` 与结构控制强制返回 `full`。这是「代码偏离实测结论」，文档和测试原本是对的。
 
 ---
 

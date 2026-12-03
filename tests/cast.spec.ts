@@ -7,6 +7,7 @@ import { listResources } from "../src/resources.js";
 import {
   CAST_ROLES,
   mergePrompt,
+  parseCastRef,
   castGroup,
   checkCastBook,
   expandCastArgs,
@@ -535,6 +536,67 @@ test("check flags a control image used outside the pose role as a hint, not a bl
     expect(hint?.level).toBe("warning");
     // 写入本身不被阻止
     expect(book.groups[0]!.members[0]!.role).toBe("face");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("parseCastRef splits a group name and optional role list", () => {
+  expect(parseCastRef("抖音2:face")).toEqual({ name: "抖音2", roles: new Set(["face"]) });
+  expect(parseCastRef("抖音a:body|pose")).toEqual({
+    name: "抖音a",
+    roles: new Set(["body", "pose"]),
+  });
+  expect(parseCastRef("德妮")).toEqual({ name: "德妮", roles: null });
+  // 拼错的 role 必须报错，不能静默退化成「不限定」
+  expect(() => parseCastRef("德妮:torso")).toThrow(/未知的 role/);
+});
+
+test("a role-qualified reference lets two groups supply different roles", async () => {
+  const { dir, config } = await fixture();
+  try {
+    // A 组：自己的脸 + 身材 + 姿势；B 组：另一张脸 + 另一套身材
+    const book = await seed(dir, [
+      {
+        label: "A组",
+        members: [
+          { assetId: FACE, role: "face" },
+          { assetId: BODY, role: "body" },
+          { assetId: POSE, role: "pose" },
+        ],
+      },
+      {
+        label: "B组",
+        members: [
+          { assetId: FACE2, role: "face" },
+          { assetId: SCENE, role: "body" },
+        ],
+      },
+    ]);
+    const catalog = (await listResources(config)).items;
+    // 要 B 的脸 + A 的身材/姿势
+    const plan = resolveCast(book, catalog, "B组:face", undefined, {
+      extra0: "A组:body|pose",
+    });
+    expect(plan.sourceImageIds).toEqual([POSE, FACE2, BODY]);
+    expect(plan.images.map((i) => i.role)).toEqual(["pose", "face", "body"]);
+    expect(plan.warnings.join()).toContain("仅 body/pose");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("without a role qualifier the main group still wins each slot", async () => {
+  const { dir, config } = await fixture();
+  try {
+    const book = await seed(dir, [
+      { label: "A组", members: [{ assetId: FACE, role: "face" }, { assetId: BODY, role: "body" }] },
+      { label: "B组", members: [{ assetId: FACE2, role: "face" }, { assetId: SCENE, role: "body" }] },
+    ]);
+    const catalog = (await listResources(config)).items;
+    const plan = resolveCast(book, catalog, "A组", undefined, { extra0: "B组" });
+    // 旧行为保持不变：主分组先占满每个 role
+    expect(plan.sourceImageIds).toEqual([FACE, BODY]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

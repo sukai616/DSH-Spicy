@@ -480,6 +480,31 @@ function applyPlaceholders(
  * 把分组解析成一份生成计划。
  * @param pose 额外引用的姿势：另一个 pose 分组的名字，或一个 32 位 control 资源 id。
  */
+/**
+ * 解析「分组名:role1|role2」引用。
+ *
+ * 一个分组常同时含 face/body/pose；跨分组拼素材时（A 的脸 + B 的身材 + B 的姿势）
+ * 需要能指定「这个分组只贡献哪几个 role」，否则先并入的分组会占满 per_role 名额。
+ */
+export function parseCastRef(value: string): { name: string; roles: Set<CastRole> | null } {
+  const trimmed = value.trim();
+  const colon = trimmed.indexOf(":");
+  if (colon < 0) return { name: trimmed, roles: null };
+  const name = trimmed.slice(0, colon).trim();
+  const parts = trimmed
+    .slice(colon + 1)
+    .split(/[|,，]/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const roles = parts.filter(isRole);
+  // 拼错的 role 不能静默当成「不限定」——那会悄悄取到别的图。
+  if (parts.length && roles.length !== parts.length)
+    throw Error(
+      `未知的 role：${parts.filter((part) => !isRole(part)).join("、")}；可用 ${CAST_ROLES.join(" / ")}`,
+    );
+  return { name, roles: roles.length ? new Set(roles) : null };
+}
+
 export function resolveCast(
   book: CastBook,
   catalog: Resource[],
@@ -488,13 +513,14 @@ export function resolveCast(
   extras?: Record<string, string>,
   options?: { perRole?: number; roles?: CastRole[]; tags?: string[] },
 ): CastPlan {
-  const found = findGroup(book, name);
+  const main = parseCastRef(name);
+  const found = findGroup(book, main.name);
   if ("candidates" in found) {
     const list = found.candidates ?? [];
     throw Error(
       list.length
-        ? `“${name}”匹配到多个分组：${list.join("、")}；请用更精确的名称`
-        : `没有名为“${name}”的分组；先用 list 查看已有分组`,
+        ? `“${main.name}”匹配到多个分组：${list.join("、")}；请用更精确的名称`
+        : `没有名为“${main.name}”的分组；先用 list 查看已有分组`,
     );
   }
   const group = found.group;
@@ -506,21 +532,27 @@ export function resolveCast(
    * 一个分组装这个主体的全部素材，组内按 role 分桶。
    * extras 允许再并入另一个同主体分组的成员（如把「A-场景」并进「A」）。
    */
-  const sources: CastGroup[] = [group];
+  const sources: Array<{ group: CastGroup; roles: Set<CastRole> | null }> = [
+    { group, roles: main.roles },
+  ];
   for (const value of Object.values(extras ?? {})) {
     if (!value) continue;
-    const extra = findGroup(book, value);
+    const ref = parseCastRef(value);
+    const extra = findGroup(book, ref.name);
     if (!("group" in extra)) {
       const list = extra.candidates ?? [];
       throw Error(
         list.length
-          ? `引用“${value}”匹配到多个分组：${list.join("、")}`
-          : `没有名为“${value}”的分组`,
+          ? `引用“${ref.name}”匹配到多个分组：${list.join("、")}`
+          : `没有名为“${ref.name}”的分组`,
       );
     }
     if (extra.group.id === group.id) continue;
-    sources.push(extra.group);
-    warnings.push(`额外并入了分组 ${extra.group.label}`);
+    sources.push({ group: extra.group, roles: ref.roles });
+    warnings.push(
+      `额外并入了分组 ${extra.group.label}` +
+        (ref.roles ? `（仅 ${[...ref.roles].join("/")}）` : ""),
+    );
   }
 
   const wantedRoles = options?.roles?.length ? new Set(options.roles) : null;
@@ -586,9 +618,11 @@ export function resolveCast(
   // 按 ROLE_ORDER 依次取：pose 最前，其后 face、body、outfit、scene、style。
   for (const role of ROLE_ORDER) {
     if (role === "pose" && pose) continue;
-    for (const source of sources)
-      for (const member of orderedMembers(source))
+    for (const source of sources) {
+      if (source.roles && !source.roles.has(role)) continue;
+      for (const member of orderedMembers(source.group))
         if (member.role === role) push(member);
+    }
   }
 
   if (!members.length) {
@@ -628,7 +662,7 @@ export function resolveCast(
   for (const role of ROLE_ORDER) {
     if (!refs.has(role)) continue;
     const custom = sources
-      .map((source) => source.prompt?.[role])
+      .map((source) => source.group.prompt?.[role])
       .find((value): value is string => Boolean(value));
     segments.push(applyPlaceholders(custom ?? ROLE_TEMPLATE[role], refs, unresolved));
   }
@@ -641,16 +675,16 @@ export function resolveCast(
     warnings.push(`分组 ${group.label} 没有 face 成员，身份不会被锁住`);
 
   const banned = [
-    ...new Set(sources.flatMap((source) => source.prompt?.banned ?? [])),
+    ...new Set(sources.flatMap((source) => source.group.prompt?.banned ?? [])),
   ];
-  const loras = sources.flatMap((source) => source.loras);
+  const loras = sources.flatMap((source) => source.group.loras);
   if (loras.length) warnings.push(`分组自带 ${loras.length} 个 LoRA，叠加会稀释身份`);
 
-  const sizes = sources.map((s) => s.size).filter(Boolean) as string[];
+  const sizes = sources.map((s) => s.group.size).filter(Boolean) as string[];
   const buckets = ROLE_ORDER.filter((role) => roleCount.has(role)).map((role) => ({
     role,
     count: sources.reduce(
-      (sum, source) => sum + source.members.filter((m) => m.role === role).length,
+      (sum, source) => sum + source.group.members.filter((m) => m.role === role).length,
       0,
     ),
     used: roleCount.get(role) ?? 0,

@@ -175,7 +175,7 @@ export function registerCastTool(ctx: Context, worker: Worker) {
         },
         extra: {
           type: "string",
-          description: "resolve: comma-separated extra group names whose members are merged in before resolving.",
+          description: "resolve: comma-separated extra group names merged in before resolving. Append `:role1|role2` to limit what that group contributes, e.g. extra=\"抖音a:body|pose\".",
         },
         roles: {
           type: "array",

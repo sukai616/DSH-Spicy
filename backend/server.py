@@ -72,7 +72,8 @@ def validate(data):
     if not isinstance(data, dict): raise ValueError('请求格式错误')
     prompt = data.get('prompt', '')
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 16000: raise ValueError('提示词需为1–16000个字符')
-    width, height = data.get('width', 1024), data.get('height', 1024)
+    # 默认与面板、SKILL 文档一致：3:4 中档 896x1216（均为 32 的倍数，edit 也能直接用）
+    width, height = data.get('width', 896), data.get('height', 1216)
     if any(type(v) is not int or not 256 <= v <= 4096 or v % 16 for v in [width, height]): raise ValueError('尺寸应为256–4096之间的16倍数')
     steps, seed = data.get('steps', 8), data.get('seed')
     if type(steps) is not int or not 1 <= steps <= 60: raise ValueError('步数应为1–60')
@@ -363,10 +364,11 @@ QUEUE = None
 def text_encoder_mode(job):
     """这台机器要加载哪一档文本编码器。
 
-    small 自带 12 层视觉塔，edit 的多图参考可以直接用它；只有 auto_mask /
-    enhance_prompt / verify / rewrite_prompt 这些 Qwen3-VL 聊天能力才必须 full
-    （mflux 会在采样前拒绝）。所以这里只按任务请求返回，不再把 edit 写死成 full。
+    **edit 与结构控制强制 full**：这是实测结论，不是保守选择。small 档在原生
+    参考编辑下身份与细节明显劣化，多图参考尤其明显。不要放开这个限制。
     """
+    if job.get('reference_mode') == 'edit': return 'full'
+    if job.get('controlnet_image_id') or job.get('mask_image_id'): return 'full'
     mode = job.get('text_encoder', 'full')
     if mode in ('full', 'small'): return mode
     return 'small' if os.environ.get('QWEN_SMALL_TEXT_ENCODER', '0') != '0' else 'full'

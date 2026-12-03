@@ -40,7 +40,7 @@ export function GroupAssignDialog({
 
   const load = useCallback(
     () =>
-      request<{ revision: number; groups: CastGroupBrief[] }>("cast?check=1")
+      request<{ revision: number; groups: CastGroupBrief[] }>("cast")
         .then((value) => {
           setGroups(value.groups);
           setRevision(value.revision);
