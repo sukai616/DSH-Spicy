@@ -22,7 +22,10 @@ test("one skill source supplies DSH catalog, trigger and invocable content", () 
   expect(skill.description).toContain("qwen_image_import");
   expect(skill.content).toContain("搜索参考图 → 导入 → 图生图");
   expect(skill.content).not.toContain("让用户在「图像 → 创作 → 高级设置」选文件");
-  expect(skill.content).toContain("不要静默改跑脚本");
+  // 关键约束必须留在技能正文里：不许瞒着用户改道，但要给出可执行的判断与降级规范
+  expect(skill.content).toContain("不要**静默**改跑脚本");
+  expect(skill.content).toContain("先确认工具在不在");
+  expect(skill.content).toContain("API/qwen-studio/state".replace("API/", "api/"));
   expect(() => parseImageSkill("---\nname: other\n---\nx")).toThrow();
   expect(() => parseImageSkill("---\nname: qwen-image\nname: qwen-image\n---\nx")).toThrow();
 });
@@ -126,4 +129,18 @@ test("a rejected or unconfirmed submission returns its task ID for recovery inst
       .rejects.toThrow(/任务 [a-f0-9]{32}.*qwen_image_status/);
     expect(post).toHaveBeenCalledTimes(1);
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test("the skill tells the agent how to detect a stale session tool table", () => {
+  const skill = bundledImageSkill();
+  // 会话级工具表 + 插件存活探测 + 三种处置，缺一条都会让 Agent 误判成"环境问题"
+  expect(skill.content).toContain("会话创建时固定");
+  expect(skill.content).toContain("api/qwen-studio/state");
+  expect(skill.content).toContain("需新建会话");
+  expect(skill.content).toContain("降级链路");
+  // 姿势文字不得与骨架图矛盾
+  expect(skill.content).toContain("姿势文字必须与骨架图一致");
+  // 读图补提示词是 agent 职责，不是往分组里写死模板
+  expect(skill.content).toContain("读图补提示词");
+  expect(skill.content).toContain("不要把具体的身形/衣着/姿势描述写进分组模板");
 });

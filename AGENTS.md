@@ -96,7 +96,15 @@
 "dsh-qwen-mlx-studio": "link:/绝对路径/DSH-Spicy-upstream"
 ```
 
-这样 `node_modules/dsh-qwen-mlx-studio` 是指向源码仓库的符号链接，`skills/`、`docs/`、`backend/` 改动即时可见，只需 `npm run build` 更新 `lib/`，再重启 DSH。**不要再手工 `cp -R skills/* <profile>/skills/`**——过去靠复制同步，改文档忘记同步就会让 Agent 读到旧版本。
+这样 `node_modules/dsh-qwen-mlx-studio` 是指向源码仓库的符号链接，`skills/`、`docs/`、`backend/` 改动即时可见，只需 `npm run build` 更新 `lib/`，再重启 DSH。
+
+**改完代码/文档后验证工具是否真的生效**：重启 DSH 只能保证**新会话**拿到新工具表，**当前会话不会刷新**。验证顺序：
+
+1. `grep -c qwen_generate_image <profile>/node_modules/dsh-qwen-mlx-studio/lib/index.js` —— 产物里有不算生效。
+2. `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:<GUI端口>/api/qwen-studio/state` —— 200 说明插件进程在跑、路由已注册。
+3. **在本会话确认工具清单**：没有就新建会话再试。
+
+三步都过了才算"改动已生效"。只做 1、2 就宣称"已生效"是错的——工具表是会话级的，不是进程级的。**不要再手工 `cp -R skills/* <profile>/skills/`**——过去靠复制同步，改文档忘记同步就会让 Agent 读到旧版本。
 
 代价与注意：
 - 仓库路径被移动或删除，插件立即失效；换机器或发布分发时仍用 tgz。
