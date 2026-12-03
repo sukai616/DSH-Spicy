@@ -143,4 +143,9 @@ test("the skill tells the agent how to detect a stale session tool table", () =>
   // 读图补提示词是 agent 职责，不是往分组里写死模板
   expect(skill.content).toContain("读图补提示词");
   expect(skill.content).toContain("不要把具体的身形/衣着/姿势描述写进分组模板");
+  // 读图必须给可执行步骤，否则 Agent 会自称看不见并开始猜
+  expect(skill.content).toContain("不要说自己看不见");
+  expect(skill.content).toContain("看不到内容时禁止猜");
+  // 「快速验证」不等于随便跑一张
+  expect(skill.content).toContain("「快速验证」是什么意思");
 });
