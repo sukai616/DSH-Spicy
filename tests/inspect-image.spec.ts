@@ -1,5 +1,8 @@
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+const execFileP = promisify(execFile);
 import { tmpdir } from "node:os";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { inspectImage } from "../src/inspect-image.js";
@@ -69,5 +72,42 @@ describe("qwen_image_inspect", () => {
     const r = await inspectImage({ path: src, name: "face.png" }, library);
     expect(r.copy.endsWith("face.png")).toBe(true);
     expect(r.width).toBe(1);
+  });
+});
+
+describe("crop and downscale", () => {
+  // 用真实 Python/PIL 验证；没有可用解释器时跳过，避免把环境问题当成代码失败。
+  const python = process.env.QWEN_TEST_PYTHON ?? "";
+
+  test("rejects crop values outside 0–1 and inverted boxes", async () => {
+    await expect(inspectImage({ id: "a".repeat(32), crop: { left: -0.1, top: 0, right: 1, bottom: 1 } }, library))
+      .rejects.toThrow(/0–1/);
+    await expect(inspectImage({ id: "a".repeat(32), crop: { left: 0.8, top: 0, right: 0.2, bottom: 1 } }, library))
+      .rejects.toThrow(/right > left/);
+  });
+
+  test.skipIf(!python)("crops to the requested window and reports original size", async () => {
+    const r = await inspectImage(
+      { id: "a".repeat(32), crop: { left: 0, top: 0, right: 1, bottom: 1 }, max_side: 0 },
+      library, python,
+    );
+    expect(r.applied).toContain("crop");
+    expect(r.width).toBe(1);
+    expect(r.original_width).toBe(1);
+    expect(r.copy).toContain(".prepared.png");
+  });
+
+  test.skipIf(!python)("downscales an oversized reference toward 1MP", async () => {
+    // 造一张 1500×1500 的真图：超过 max_side=1024 就该被缩放
+    const big = join(work, "big.png");
+    await execFileP(python, ["-c", `
+import sys
+from PIL import Image
+Image.new("RGB", (1500, 1500), (120, 140, 160)).save(sys.argv[1], format="PNG")
+`, big]);
+    const r = await inspectImage({ path: big, max_side: 1024 }, library, python);
+    expect(r.applied).toContain("resize");
+    expect(r.original_width).toBe(1500);
+    expect(r.width).toBe(1024);
   });
 });

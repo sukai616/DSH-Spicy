@@ -196,16 +196,31 @@ export function registerWorkspaceTools(ctx: Context, worker: Worker) {
   }));
   ctx.tools.register(defineTool({
     name: "qwen_image_inspect",
-    description: "Copy one image into the current working directory so read_image can open it, and return the readable path. Use this instead of hand-writing mkdir/cp: read_image only admits the workspace and temp directories, so reading a library path directly returns a private-Bot access error that looks like a permissions problem but is only the sandbox blocking an out-of-tree path. Accepts an asset id (资源库), a job id (图库), or an absolute path. Returns the copy path, source path, byte size and pixel dimensions. Does not generate, import, or modify the original. If the copy cannot be written, report that instead of concluding the model cannot see images.",
-    timeoutMs: 60000,
+    description: "Copy one image into the current working directory so read_image can open it, and return the readable path; optionally crop and downscale it first. Use this instead of hand-writing mkdir/cp: read_image only admits the workspace and temp directories, so reading a library path directly returns a private-Bot access error that looks like a permissions problem but is only the sandbox blocking an out-of-tree path. Use crop to isolate the part you actually need (a face from a screenshot with UI chrome, the garment from a full-body photo) and max_side to bring an oversized reference near 1MP, which the Qwen-Image-Edit docs recommend because 2048px-class inputs degrade output. Cropping the distractor out beats naming it in the prompt. Accepts an asset id (资源库), a job id (图库), or an absolute path. Returns the copy path, processed and original dimensions, and which transforms ran. Does not generate, import, or modify the original. If the copy cannot be written, report that instead of concluding the model cannot see images.",
+    timeoutMs: 90000,
     parameters: {
       id: { type: "string", description: "32-character asset id (resource library) or job id (gallery). Mutually exclusive with path." },
       path: { type: "string", description: "Existing absolute or ~/ image path on the DSH host. Mutually exclusive with id." },
-      name: { type: "string", description: "Optional file name for the copy, e.g. face-douyin.png. Defaults to the source basename." },
+      name: { type: "string", description: "Optional file name for the copy, e.g. face-douyin.png. Defaults to the source basename; transforms append .prepared.png." },
+      crop: {
+        type: "object", additionalProperties: false,
+        description: "Crop as fractions of the source (0–1, origin top-left). All four are required together. Use it to remove UI chrome, watermarks or unrelated background instead of naming them in the prompt.",
+        properties: {
+          left: { type: "number", required: true },
+          top: { type: "number", required: true },
+          right: { type: "number", required: true },
+          bottom: { type: "number", required: true },
+        },
+      },
+      max_side: { type: "integer", description: "Downscale so the longest side is at most this many pixels (0 or omitted = no resize). ~1024 targets the roughly 1MP input the edit docs recommend; oversized references degrade output quality." },
     }, output,
     async execute(args) {
       const config = resolveConfig(worker.transportConfig());
-      const result = await inspectImage({ id: args.id, path: args.path, name: args.name }, config.localMfluxDirectory);
+      const result = await inspectImage(
+        { id: args.id, path: args.path, name: args.name, crop: args.crop, max_side: args.max_side },
+        config.localMfluxDirectory,
+        config.pythonPath,
+      );
       return { result: JSON.stringify(result) };
     },
   }));

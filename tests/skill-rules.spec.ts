@@ -35,7 +35,8 @@ const comicRules: Record<string, string[]> = {
   "comic-layout-external": ["外部工具", "agent-comic-kit"],
 };
 const detail: Record<string, string[]> = {
-  "qwen-image-refs": ["private Bot", "localMfluxDirectory", "danger-full-access", "images/<任务ID>/image.png", "用户的动作", "无法观察时的正确处置", "qwen_image_import(url="],
+  "qwen-image-refs": ["private Bot", "localMfluxDirectory", "danger-full-access", "images/<任务ID>/image.png", "用户的动作", "无法观察时的正确处置", "qwen_image_import(url=",
+    "crop", "max_side", "1MP", "排除式措辞", "两趟", "Remove the"],
   "qwen-image-cast": ["{{face}}", "ROLE_TEMPLATE", "resolve", "where"],
 };
 
@@ -109,11 +110,33 @@ describe("hard rules survive rewording", () => {
     for (const word of ["四格", "条漫", "分镜", "故事板"]) expect(comic, word).toContain(word);
   });
 
+  test("the refs skill splits multi-change edits into two passes", () => {
+    const { content } = bundledSkill("qwen-image-refs");
+    // 两个改动塞一个 prompt 会让其中一个妥协；改文字尤其需要先删后加
+    expect(content).toContain("两趟");
+    expect(content).toContain("Remove the");
+    expect(content).toContain("Add the exact");
+    expect(content).toContain("什么时候不用");
+  });
+
   test("the on-demand skills say when to load them", () => {
     for (const name of ["qwen-image-refs", "qwen-image-cast", "qwen-image-craft", "qwen-image-comic"]) {
       const skill = bundledSkill(name);
       expect(skill.whenToUse.length, name).toBeGreaterThan(30);
       expect(skill.content, name).toContain("qwen-image");
     }
+  });
+
+  test("the refs skill says to crop and downscale before writing the prompt", () => {
+    const { content } = bundledSkill("qwen-image-refs");
+    // 排除式措辞会把干扰拉回注意力；裁掉并压到约 1MP 才是正解
+    expect(content).toContain("refs-crop-first");
+    expect(content).toContain("crop");
+    expect(content).toContain("max_side");
+    expect(content).toContain("1MP");
+    // 旧写法（把排除句当处理手段）必须消失：正文里可以引用它作反例，
+    // 但不能留下"末尾统一加 No text, no letters..."这种指令式表格。
+    expect(content).not.toContain("末尾统一加");
+    expect(content).not.toContain("Clean photographic image. No text");
   });
 });
