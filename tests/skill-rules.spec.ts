@@ -150,4 +150,34 @@ describe("hard rules survive rewording", () => {
     expect(content).not.toContain("末尾统一加");
     expect(content).not.toContain("Clean photographic image. No text");
   });
+
+  // 素材不合规曾被当成"看来不及就先出一张"的可选项，结果带界面叠加层的截图被直接提交生成。
+  // 三道锁：refs 给硬门禁、qwen-image 的"快速验证"不许省预处理、cast 不能被当成豁免通道。
+  test("the refs skill makes UI-overlay material a hard gate, not a suggestion", () => {
+    const { content } = bundledSkill("qwen-image-refs");
+    expect(content).toContain("refs-ui-screenshot-hard-gate");
+    expect(content).toContain("硬门禁");
+    // 必须写明"裁剪副本没有资源 ID，要重新 import 拿新 ID 才能继续"
+    expect(content).toContain("qwen_image_import(path=副本");
+    expect(content).toContain("没有资源 ID");
+    // 禁止"先出一张看看"这种留口子写法
+    expect(content).toContain("不允许");
+  });
+
+  test("quick verification does not license skipping material preprocessing", () => {
+    const { content } = bundledSkill("qwen-image");
+    // 「不省」清单里必须有素材预处理，否则"快速"会被读成"可省一切"
+    expect(content).toContain("素材合规预处理");
+    expect(content).toContain("qwen-image-refs");
+    expect(content).toContain("重新导入拿新 ID");
+  });
+
+  test("cast is documented as not exempting the refs compliance gate", () => {
+    const { content } = bundledSkill("qwen-image-cast");
+    expect(content).toContain("cast-does-not-bypass-refs");
+    expect(content).toContain("不豁免");
+    // 必须给出"换掉不合规成员后改手拼"的可执行出路，而不是只说"不能用"
+    expect(content).toContain("source_image_ids=[POSE_ID");
+    expect(content).toContain("不能给素材做背书");
+  });
 });
