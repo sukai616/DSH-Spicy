@@ -14,7 +14,7 @@
 ## 模型和创作任务
 
 - **安装者**先加载 [studio-model-setup](skills/studio-model-setup/SKILL.md)。按设备走 [Mac 图像](docs/SETUP.md)、[本机或远程 CUDA 图像](docs/REMOTE.md)。
-- **创作 Agent** 工具、参数和出图路线看 [qwen-image](skills/qwen-image/SKILL.md)，参考图与读图看 [qwen-image-refs](skills/qwen-image-refs/SKILL.md)，分组看 [qwen-image-cast](skills/qwen-image-cast/SKILL.md)，姿势/身形/ControlNet 细节看 [qwen-image-craft](skills/qwen-image-craft/SKILL.md)，漫画/分格序列看 [qwen-image-comic](skills/qwen-image-comic/SKILL.md)。
+- **创作 Agent** 工具、参数和出图路线看 [qwen-image](skills/qwen-image/SKILL.md)，参考图与读图看 [qwen-image-refs](skills/qwen-image-refs/SKILL.md)，分组看 [qwen-image-cast](skills/qwen-image-cast/SKILL.md)，姿势/身形/ControlNet 细节看 [qwen-image-craft](skills/qwen-image-craft/SKILL.md)，漫画/分格序列看 [qwen-image-comic](skills/qwen-image-comic/SKILL.md)，预设/资源/批量/评分看 [qwen-image-manage](skills/qwen-image-manage/SKILL.md)。
 - **验收**先读连接和模型清单，再做用户要求的实际出图。分别报告界面/工具、模型文件、真实生成的状态。图片任务用图片 ID 恢复。
 
 ## 先确认环境，保留已有数据

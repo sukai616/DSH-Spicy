@@ -147,7 +147,7 @@ whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成
 
 **三条通用铁律**：① **文本编码器默认 `full`（完整 Qwen3-VL-8B）**。只有同时满足「快速试稿 + 英文提示词 + 画面里不需要文字或数字 + 不是原生参考编辑/结构控制」才显式传 `text_encoder="small"`（Qwen3.5-0.8B + text-fusion，峰值约省 5GB、更快）；`small` **只对英文可靠**，数字会渲染错、细节明显下降，中文提示词与要交付的定稿一律 `full`。② 除主方案三件与表内成对组合外，任何附加 LoRA 都稀释身份，要别的效果就另起任务；纯文生图不加 LoRA，直接用默认 Turbo 权重 + 8 步；③ 参考图串味靠裁不靠提示词，提高分辨率完全无效。
 
-**验证的执行边界**：日常单张先目视 + `qwen_image_score` 看 flags；要 A/B、量化结论或核对身份/姿势/比例时才加载 `qwen-image-craft`。极端姿势与审美以目视为主。
+**验证的执行边界**：日常单张先目视 + `qwen_image_score` 看 flags；要 A/B、量化结论或核对身份/姿势/比例时才加载 `qwen-image-craft`。极端姿势与审美以目视为主。命中 `heavy-grain` / `texture-overload` 用 `qwen_image_reroll` 重投（同 prompt、seed+1，原图保留）。
 
 **要指定姿势/角度、身形比例、ControlNet 骨架或三视图 → `qwen-image-craft`；漫画/分格叙事 → `qwen-image-comic`**（两者未验证项已逐条标注）。
 
@@ -173,7 +173,8 @@ whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成
 
 - 重新构图或按新描述重画：使用完整 prompt，不传 `source_image_id`。
 - 沿用上张图生成变体：传工具返回的 32 位任务 ID 为 `source_image_id`，配合 `change_strength`。默认 0.45；较低值更接近原图，较高值变化更大。描述完整目标，保留用户要求不变的主体和构图。
-- source_image_id 单独使用是强度式图生图。换画风或按指令改图优先按上节检查当前后端原生编辑能力；蒙版精确保留走已有局部重绘分支。不要把“改提示词重画”说成参考编辑，也不编造任务 ID，不传文件路径或附件哈希充当 ID。
+- **选模式（改图前必判）**：变化幅度小的变体用 `source_image_id` + `change_strength`（不保证换画风或精准局部编辑）；按指令改图/换画风用 `reference_mode="edit"`（须 `reference_edit.supported=true`，32 倍数，不与 `change_strength`/蒙版/ControlNet 混用，不支持时说明返回的 `reason`，不自动换后端）；局部重绘用 `source_image_id` + `mask_image_id`（白重画、黑保留，保持原图尺寸才保留原像素）；结构控制用 `controlnet_image_id`（本机 MLX 带原图必须有蒙版，且执行端要有 Union 权重；不确定权重是否已下载时先小图试，失败就如实报告缺什么，不自动下载、不改用别的路径）。**edit、控制与蒙版只能配 linear 调度器**。
+- 不要把“改提示词重画”说成参考编辑，也不编造任务 ID，不传文件路径或附件哈希充当 ID。
 - 多轮“继续改这张”使用指代对应的结果；多个同等可能的版本才追问。固定尺寸、种子等参数有助于比较，但不保证不同运行环境逐像素一致。
 
 ## 查询与取回：qwen_image_status

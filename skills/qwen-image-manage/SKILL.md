@@ -37,7 +37,7 @@ whenToUse: 用户要保存或加载预设、挑 LoRA 与蒙版、跑批量、查
 
 - 先查资源再选：LoRA 用返回的 `path`，图片用返回的 32 位 `id`；不猜路径、图片 ID、ControlNet 权重或 LoRA 兼容性。文件名不能证明一张图是有效蒙版，不清楚用途就问用户。
 - `lora_paths` 与 `lora_scales` 一一对应，最多 8 个；面板默认权重 0.8，工具省略时是 1.0，保存预设时显式写出权重。
-- **选模式**：变化幅度小的变体用 `source_image_id` + `change_strength`（不保证换画风或精准局部编辑）；按指令改图/换画风用 `reference_mode="edit"`（须 `reference_edit.supported=true`，linear、32 倍数，不与 `change_strength`/蒙版/ControlNet 混用，不支持时说明返回的 `reason`，不自动换后端）；局部重绘用 `source_image_id` + `mask_image_id`（白重画、黑保留，保持原图尺寸才保留原像素）；结构控制用 `controlnet_image_id`（本机 MLX 带原图必须有蒙版，且执行端要有 Union 权重；不确定权重是否已下载时先小图试，失败就如实报告缺什么，不自动下载、不改用别的路径）。
+- **选模式的判断规则在 `qwen-image`「继续调整」**（variation / edit / 局部重绘 / 结构控制各自的条件与互斥关系），本技能不重复，避免两处漂移。
 - 本机 Turbo 不传负向词、guidance 只能是 1：要避免某个元素就写成正面描述（把“不要太紧”写成“宽松、面料不贴腿”）。远程质量档才有负向词；只传负向词会被抬到 guidance 2.5。
 - `text_encoder` 默认 `full`；`small` 只在“快速试稿 + 英文 + 画面无文字数字 + 非 edit/控制”时用，换档会重载模型，同一批任务保持同一档。
 - linear 是默认；控制/蒙版/edit 只能用 linear，另外两个调度器仅用于支持的普通文生图。先看 `remote_capabilities`：配套 Qwen 网关支持 LoRA、ControlNet、蒙版、变体和三个调度器，普通 OpenAI Images API 只有基础文生图。不得静默丢弃高级预设参数。
