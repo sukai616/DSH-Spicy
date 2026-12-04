@@ -137,7 +137,11 @@ def validate(data):
     source_ids = data.get('source_image_ids')
     # 多图编辑：source_image_ids 优先，2–8 张，每张都要是合法图库 ID
     if isinstance(source_ids, list) and source_ids:
-        if not 2 <= len(source_ids) <= 8: raise ValueError('多图编辑需要2–8张参考图')
+        if not 2 <= len(source_ids) <= 8:
+            # 报错直接给解法，单张不该被误判成"凑不够数量"
+            raise ValueError('只有 1 张参考图时改用 source_image_id（单数）+ reference_mode=edit，不要塞进 source_image_ids 数组'
+                             if len(source_ids) == 1 else
+                             'source_image_ids 需要 2–8 张图片；只有 1 张时改用 source_image_id（单数）+ reference_mode=edit')
         if any(not isinstance(s, str) or not re.fullmatch('[a-f0-9]{32}', s) for s in source_ids):
             raise ValueError('参考图片ID无效')
         if len(set(source_ids)) != len(source_ids): raise ValueError('参考图片不能重复')

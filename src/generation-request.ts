@@ -29,7 +29,11 @@ export function validateGeneration(args: GenerationArgs) {
   if (args.source_image_ids?.length) {
     if (args.reference_mode !== "edit") throw Error("多图参考只用于 reference_mode=edit");
     if (args.source_image_id) throw Error("source_image_ids 与 source_image_id 只能二选一");
-    if (args.source_image_ids.length < 2 || args.source_image_ids.length > 8) throw Error("多图参考需要 2–8 张图片");
+    // 报错直接给解法：撞到这个错的 Agent 不必回查文档就知道单张该用哪个参数
+    if (args.source_image_ids.length < 2 || args.source_image_ids.length > 8)
+      throw Error(args.source_image_ids.length === 1
+        ? '只有 1 张参考图时改用 source_image_id（单数）+ reference_mode="edit"，不要塞进 source_image_ids 数组'
+        : "source_image_ids 需要 2–8 张图片；只有 1 张时改用 source_image_id（单数）+ reference_mode=\"edit\"");
     if (args.change_strength !== undefined || args.mask_image_id || args.controlnet_image_id) throw Error("多图参考不使用变化幅度、蒙版或结构控制");
   } else if (args.reference_mode === "edit" && (!args.source_image_id || args.change_strength !== undefined || args.mask_image_id || args.controlnet_image_id))
     throw Error("原生参考编辑需要 source_image_id 或 source_image_ids，不使用变化幅度、蒙版或结构控制");

@@ -58,6 +58,17 @@ class Tests(unittest.TestCase):
     def test_invalid_input(self):
         for changes in [dict(width=1),dict(width=513),dict(seed=-1),dict(steps=0),dict(prompt=''),dict(id='../escape'),dict(source_image_id='../escape'),dict(change_strength=.5),dict(source_image_id='c'*32,change_strength=float('nan')),dict(source_image_id='c'*32,change_strength=1)]:
             with self.assertRaises(ValueError):self.q.submit({**self.payload(),**changes})
+    def test_single_plural_reference_error_points_to_the_singular_parameter(self):
+        # 报错自带解法：Agent 撞到单张塞进数组时，不必回查文档就知道该换 source_image_id。
+        with self.assertRaises(ValueError) as caught:
+            w.validate({**self.payload(), 'source_image_ids': ['c' * 32]})
+        self.assertIn('source_image_id', str(caught.exception))
+        self.assertIn('source_image_ids', str(caught.exception))
+        with self.assertRaises(ValueError) as caught:
+            w.validate({**self.payload(), 'source_image_ids': ['c' * 32] * 9})
+        self.assertIn('2–8', str(caught.exception))
+        w.validate({**self.payload(), 'source_image_id': 'c' * 32})
+
     def test_optional_sampling_parameters_are_validated_and_recorded(self):
         default=w.validate(self.payload())
         self.assertEqual((default['negative_prompt'], default['guidance'], default['scheduler']), (None, 1.0, 'linear'))
