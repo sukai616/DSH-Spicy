@@ -28,13 +28,24 @@ test('imported LoRA remains discoverable on the native filesystem',async()=>{
  }finally{closeGalleryIndexes();await rm(dir,{recursive:true,force:true});}
 });
 
-test('invalid image reports readable Chinese and absent Python gives actionable path',async()=>{
+const testPython=process.env.QWEN_TEST_PYTHON;
+test.runIf(Boolean(testPython))('invalid image reports readable Chinese and absent Python gives actionable path',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'qwen-python-'));
  const gif=Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==','base64');
  const stream=()=> (async function*(){yield gif;})();
  try{
-  await expect(importAsset(dir,process.env.QWEN_TEST_PYTHON!,'source','x.gif',stream())).rejects.toThrow('请选择 PNG、JPEG 或 WebP 图片');
+  await expect(importAsset(dir,testPython!,'source','x.gif',stream())).rejects.toThrow('请选择 PNG、JPEG 或 WebP 图片');
   await expect(importAsset(dir,join(dir,'missing-python'),'source','x.png',stream())).rejects.toThrow('找不到图片处理 Python');
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('unconfigured Python is reported as a setup problem, not as a bad image',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'qwen-python-'));
+ const gif=Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==','base64');
+ const stream=()=> (async function*(){yield gif;})();
+ try{
+  for(const python of ['',undefined as unknown as string])
+   await expect(importAsset(dir,python,'source','x.gif',stream())).rejects.toThrow('未配置图片处理 Python');
  }finally{await rm(dir,{recursive:true,force:true});}
 });
 

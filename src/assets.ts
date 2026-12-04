@@ -224,6 +224,10 @@ export async function importAsset(
       dirname(fileURLToPath(import.meta.url)),
       "../backend/normalize_image.py",
     );
+    if (!python || typeof python !== "string")
+      throw Error(
+        "未配置图片处理 Python。请在设置中选择已安装 Pillow 的 Python 环境，或运行随包 scripts/setup-image-python.py。",
+      );
     let dimensions: { width: number; height: number };
     try {
       const result = await exec(python, [script, source, output, kind], {
@@ -238,9 +242,10 @@ export async function importAsset(
       signal?.throwIfAborted();
       const code = (error as NodeJS.ErrnoException).code;
       if (code === "ENOENT") throw Error(`找不到图片处理 Python：${python}。远程模式也需要客户端 Python + Pillow；请在设置中选择已安装 Pillow 的 Python 环境，或运行随包 scripts/setup-image-python.py。`);
+      const stderr = (error as { stderr?: string }).stderr?.trim().split("\n")[0];
       throw Error(
-        (error as { stderr?: string }).stderr?.trim().split("\n")[0] ||
-          "图片导入失败，请检查图片格式及客户端 Python/Pillow 环境",
+        stderr ||
+          `图片处理失败（${code ?? "无错误码"}）：未能取得 Python 的错误输出，请检查客户端 Python/Pillow 环境。`,
       );
     }
     const sha256 = createHash("sha256").update(await readFile(output)).digest("hex");
