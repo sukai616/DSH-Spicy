@@ -17,29 +17,29 @@ whenToUse: 任何需要“看一张图”的时候都加载：用户给了参考
 
 ## 参考图合规处理（出图前必做）
 
-参考素材经常不是「干净的人像」：社交平台截图带搜索框、点赞数、定位、作者名；对镜自拍的脸被手机挡住；穿搭图的「身材」其实只有半身。
+参考素材经常不是「干净的人像」：截图带界面叠加层（按钮、文字、角标）；遮挡物挡住要用的部位；目标属性其实只占画面一部分。
 
 <!-- rule: refs-crop-first -->
 **先裁掉，再写 prompt——不要靠 prompt 排除干扰。**
 
-外部实测（[editing-guide](https://github.com/gupsammy/claudest/blob/main/plugins/claude-content/skills/generate-image/references/editing-guide.md)、[ComfyUI Qwen-Image-Edit 文档](https://gaodong.ai/en/comfyui/2-models/03-qwen-image-edit)）指出两条与本机实践冲突、但逻辑成立的结论：
+外部实测指出两条结论（[editing-guide](https://github.com/gupsammy/claudest/blob/main/plugins/claude-content/skills/generate-image/references/editing-guide.md)、[Qwen-Image-Edit 文档](https://gaodong.ai/en/comfyui/2-models/03-qwen-image-edit)）：
 
-1. **排除式措辞会把干扰元素拉回注意力。** 写 `ignore the phone`、`No UI overlay, No watermark, No logos` 等于点名它们。正确做法是**只说要用的**，没说到的部分模型会当作环境。
-2. **输入图过大会降质。** 官方建议参考图压到**约 1MP**；2048² 级别会明显降低输出质量。
+1. **排除式措辞会把干扰拉回注意力**——点名等于强调。只说要用的，没说到的模型当环境。
+2. **输入图过大会降质**——官方建议压到**约 1MP**，2048² 级别明显降低质量。
 
-所以处理顺序是：**裁到目标区域 → 压到约 1MP → 再写 prompt**。物理上不在图里的东西，不需要任何一句话去压制。
+所以顺序是：**裁到目标 → 压到约 1MP → 再写 prompt**。物理上不在图里的东西，不需要任何一句话压制。
 
 ### 三步处理
 
 **第 1 步：裁掉干扰。** 用 `qwen_image_inspect` 的 `crop`（0–1 比例，左上角原点）：
 
 ```js
-// 抖音截图只要脸：切掉顶部搜索栏、右侧图标、底部评论
-qwen_image_inspect(id=FACE_ID, crop={left:0.16, top:0.20, right:0.82, bottom:0.60}, max_side=1024)
-// → 1224×2688 (3.29MP)  变成  770×1024 (0.79MP)，UI 全部消失
+// 只保留画面中部的主体区域，切掉四周的叠加层与无关背景
+qwen_image_inspect(id=ASSET_ID, crop={left:0.16, top:0.20, right:0.82, bottom:0.60}, max_side=1024)
+// → 1224×2688 (3.29MP)  变成  770×1024 (0.79MP)
 ```
 
-裁完**必须 `read_image` 确认**：脸有没有切到、还残留什么。不满意就调比例重来，原图不动。
+裁剪比例没有通用值：先 `read_image` 看原图，判断目标区域的位置再填（0–1 比例，左上角原点）。裁完**必须再 `read_image` 确认**主体有没有被切到；不满意就调比例重来，原图不动。
 
 **第 2 步：压到约 1MP。** 同一个调用里传 `max_side`（通常 1024）。原始大图直接喂进去会降质，这是官方结论。
 
@@ -54,17 +54,31 @@ Image 3: use only for the garment — collar, sleeve length, fabric.
 Image 2: use the face. Ignore the UI, ignore the watermark, no text, no logos.
 ```
 
-### 裁不掉的干扰，改用正面替代
+### 裁不掉的干扰：按类别处理
 
-有些干扰裁不掉（比如对镜自拍挡住了脸、背景里站着别人）。这时**不要写「忽略它」**，而是把注意力引到别处：
+先判断干扰属于哪一类，再套对应策略。**不要写排除句**（点名=拉回注意力）。
 
-| 干扰 | 别写 | 改写 |
+| 干扰类别 | 特征 | 处理策略 |
 |---|---|---|
-| 对镜自拍挡脸 | `ignore the phone` | `use only its clothing`（其余不提） |
-| 背景有路人 | `no people` | 说明背景来自哪张干净的图：`background from <imageN>` |
-| 画面有杂物 | `no clutter` | `a plain unmarked wall behind her` |
+| **遮挡** | 有东西挡住要用的部位 | 只声明取未遮挡部分（`use only the <部位> from <imageN>`）；遮挡严重就换素材 |
+| **背景污染** | 背景里有不要的人/物/环境 | 指定背景来源（`background from <imageN>`），或正面描述目标背景 |
+| **主体附属** | 主体身上/手里/周围有不要的物件 | 只描述要保留的部分，其余不提；必要时改构图（见下） |
+| **叠加层** | UI、水印、字幕、贴纸 | **裁掉**（优先），裁不掉才正面描述底层表面（`a plain unmarked surface`） |
 
-**用构图让干扰物理上不可能出现**（比禁止更可靠）：想要手腕特写不出现裤子，不是写 `no trouser`，而是让手臂抬起来——`the arm is held slightly away from the body so the cuff is silhouetted against the backdrop`。
+每一类都套同一结构：**点名要用的 + 不提及其余**。通用句式（`<…>` 换成实际内容）：
+
+```text
+Image N: use only the <要用的部位/属性> — <可见特征>.
+```
+
+**用构图让干扰物理上不可能出现**——比任何禁止句都可靠。做法是把「不要 X」翻译成「主体处在某个位置/姿态，使 X 不可能入镜」：
+
+```text
+# 想要 <部件> 特写而不带入 <相邻物件>：改主体的位置，而不是写 no <相邻物件>
+the <部位> is held away from the body so it is silhouetted against the backdrop
+```
+
+适用于任何"某物总跟着入镜"的情况：改姿势、改机位、改裁切范围。
 
 <!-- rule: refs-two-pass-edit -->
 **改文字/换招牌/加道具走两趟，不要塞进一个 prompt。**
@@ -72,29 +86,19 @@ Image 2: use the face. Ignore the UI, ignore the watermark, no text, no logos.
 一个 prompt 里放两个改动（换装 + 改招牌、加道具 + 换背景），模型会在其中一个上妥协——通常保住一个、另一个比例走形或位置偏移。拆成两次单独提交：
 
 ```text
-第 1 趟：Remove the price sign and easel from the scene
+第 1 趟：Remove the <element> from the scene
         → 出干净底图，确认被删干净
-第 2 趟：Add the exact price sign and easel from <image2> to the right side of the shelf
+第 2 趟：Add the exact <element> from <imageN> to <位置描述>
         → 用参考图加回去，位置与比例才对
 ```
+
+（`<element>` 换成实际对象。**改文字、招牌、logo、道具**这类"有明确字形/形状"的元素最适合两趟；纯色块或抽象形状一趟即可。）
 
 **为什么不能一步做完**：改文字尤其明显——只改文字会让元素的字形、尺寸、相对位置一起变形；先删后加能把「形状」交给参考图、把「位置」交给文字。
 
 **什么时候用**：换招牌/改文字、加一个具体道具、换背景同时保留主体。**什么时候不用**：单一改动（只换装、只换背景）走一趟更快，多趟反而累积漂移。
 
 第二趟若仍不稳，回到需求本身：这格是不是应该拆成两格（见 `qwen-image-comic` 的分镜表）。
-
-### 判断清单
-
-出图前对每个进入 `source_image_ids` 的图过一遍：
-
-| 情况 | 处理 |
-|---|---|
-| 截图带 UI / 水印 | **裁到只剩主体**，压到约 1MP |
-| 全身图被当 face 用 | 裁到脸部；或在 prompt 里只声明身份、不声称比例 |
-| 穿搭图但脸被遮挡 | 裁到服装区域，prompt 写 `use only its clothing` |
-| 参考图超过 ~1MP | `max_side=1024` 压一次 |
-| 裁不掉的干扰 | 正面替代或改构图，不写排除句 |
 
 `qwen_image_cast(action="resolve")` 只返回 `kind`、`width`×`height`、`tags`，**不会告诉你画面里有什么**——尺寸和用途标签替代不了读图。
 

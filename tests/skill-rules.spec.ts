@@ -110,6 +110,16 @@ describe("hard rules survive rewording", () => {
     for (const word of ["四格", "条漫", "分镜", "故事板"]) expect(comic, word).toContain(word);
   });
 
+  test("the refs skill stays generic instead of hard-coding one material", () => {
+    const { content } = bundledSkill("qwen-image-refs");
+    // 规则要按「干扰类别」写，不能把某次素材的具体特征（平台名、手机、价签…）当通用做法
+    for (const word of ["抖音", "douyin", "对镜自拍", "路人", "价签", "货架"])
+      expect(content, `不应写死具体素材：${word}`).not.toContain(word);
+    // 示例必须用占位符，便于替换成任何素材
+    expect(content).toContain("<要用的部位/属性>");
+    expect(content).toContain("<element>");
+  });
+
   test("the refs skill splits multi-change edits into two passes", () => {
     const { content } = bundledSkill("qwen-image-refs");
     // 两个改动塞一个 prompt 会让其中一个妥协；改文字尤其需要先删后加
