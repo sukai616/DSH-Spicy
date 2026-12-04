@@ -84,7 +84,7 @@ export function apply(ctx: Context, config: Config = {}) {
     const skills = owner.get("skills") as {
       register(skill: object): () => void;
     };
-    for (const name of ["qwen-image", "qwen-image-refs", "qwen-image-cast", "qwen-image-craft", "qwen-image-comic", "studio-model-setup"]) {
+    for (const name of ["qwen-image", "qwen-image-refs", "qwen-image-cast", "qwen-image-craft", "qwen-image-comic", "qwen-image-manage", "studio-model-setup"]) {
       owner.effect(() => skills.register(bundledSkill(name)), name);
     }
   });

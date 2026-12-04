@@ -15,7 +15,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 const list = (dir: string) => readdirSync(join(root, dir)).filter((n) => n.endsWith(".md")).map((n) => `${dir}/${n}`);
 
-const skillNames = ["qwen-image", "qwen-image-refs", "qwen-image-cast", "qwen-image-craft", "qwen-image-comic", "studio-model-setup"];
+const skillNames = ["qwen-image", "qwen-image-refs", "qwen-image-cast", "qwen-image-craft", "qwen-image-comic", "qwen-image-manage", "studio-model-setup"];
 const skillFiles = skillNames.map((n) => `skills/${n}/SKILL.md`);
 const docFiles = [
   "README.md", "README.en.md", "AGENTS.md", "FORK.md",
@@ -55,7 +55,7 @@ describe("defaults and limits", () => {
     // batch-tool.ts 依赖宿主包，这里直接读源码里的常量。
     expect(read("src/batch-tool.ts")).toMatch(/export const MAX_JOBS = 100;/);
     expect(read("docs/TOOLS.md")).toContain("1–100");
-    expect(read("skills/qwen-image/SKILL.md")).toContain("1–100");
+    expect(read("skills/qwen-image-manage/SKILL.md")).toContain("1–100");
     expect(read("backend/server.py")).toContain("MAX_QUEUE = 100");
   });
 

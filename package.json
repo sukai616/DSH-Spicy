@@ -60,6 +60,7 @@
     "skills/qwen-image-comic/**/*.md",
     "skills/qwen-image-refs/**/*.md",
     "skills/qwen-image-cast/**/*.md",
+    "skills/qwen-image-manage/**/*.md",
     "skills/studio-model-setup/**/*.md"
   ],
   "dsh": {

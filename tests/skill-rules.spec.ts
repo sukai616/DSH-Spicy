@@ -38,6 +38,7 @@ const detail: Record<string, string[]> = {
   "qwen-image-refs": ["private Bot", "localMfluxDirectory", "danger-full-access", "images/<任务ID>/image.png", "用户的动作", "无法观察时的正确处置", "qwen_image_import(url=",
     "crop", "max_side", "1MP", "排除式措辞", "两趟", "Remove the"],
   "qwen-image-cast": ["{{face}}", "ROLE_TEMPLATE", "resolve", "where"],
+  "qwen-image-manage": ["qwen_image_presets", "qwen_image_batch", "qwen_image_gallery", "qwen_image_score", "reference_edit.supported", "qwen_image_import_many"],
 };
 
 describe("hard rules survive rewording", () => {
