@@ -72,11 +72,24 @@ whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成
 | 队列 | 单 worker 串行，容量 100 | 网关自己的队列 |
 | 原生编辑 `edit` | linear、32 倍数、2–8 张参考图、不与 change_strength / 蒙版 / ControlNet 混用 | 同 |
 
+### 提示词写法
+
+<!-- rule: prompt-natural-language -->
+**自然语言，不堆关键词。** 按「视觉导演会问什么」写：主体 → 长什么样 → 在哪 → 机位构图 → 光 → 编辑时写**什么必须保持**。
+
+<!-- rule: prompt-no-quality-magic -->
+**禁止质量咒语。** `masterpiece`、`best quality`、`8k`、`highly detailed` **不提升质量，反而干扰理解**；要质感写可见特征。
+
+<!-- rule: prompt-positive-phrasing -->
+**否定式改肯定式。** 负向词被拒绝，负面措辞同样让模型困惑：`no text on the wall` → `a plain unmarked white wall`。
+
+<!-- rule: prompt-one-change-per-image -->
+**一次只改一个变量。** 同时改姿势+场景+道具+光线会让脸和骨架崩。多图序列用**三段式**（固定块逐字复制/可变块/约束块）：`short black bob` 与 `chin-length dark hair` 对人同义、对模型是两条指令，会致角色漂移。样例见 [workflow 提示词节](../../docs/recipes/workflow-routing-v1.md)。
 ### 按意图选工作流
 
-**先在这里定位：一行就是一条完整配方，LoRA、强度、触发词都写死了，照做，不要再去全表里挑。** 命令骨架与验收见 [生图工作流路由](../../docs/recipes/workflow-routing-v1.md)。
+**一行就是一条完整配方，照做，不要再去全表里挑。** 命令骨架与验收见 [生图工作流路由](../../docs/recipes/workflow-routing-v1.md)。
 
-**前提**：下表里的 LoRA（`mva`、`vnccs`、`consistency`、`turbo8`、`anything2real`、`photo-aesthetics`、`casual-phone`、`clay-style`、`anyangle`）是作者本机资源库里的，**不随插件分发**。用之前先 `qwen_image_resources` 确认它存在；缺了就按「缺资源」处理：明说缺什么，让用户提供或换方案，不编造路径，也不拿别的 LoRA 顶替（部分来源见 workflow 文档的 LoRA 表）。
+**前提**：下表 LoRA 是作者本机资源库的，**不随插件分发**。用前先 `qwen_image_resources` 确认存在；缺了就明说缺什么、让用户提供或换方案，不编造路径、不拿别的 LoRA 顶替。
 
 **主方案三件** = `mva@0.6 + vnccs@0.5 + consistency@0.5`。其中 `mva` 会把构图拉成全身；需要近景或半身（含漫画里的近景格）时去掉 `mva`，只留另外两件或不用 LoRA。
 

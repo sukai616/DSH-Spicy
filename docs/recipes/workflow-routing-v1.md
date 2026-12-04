@@ -40,6 +40,52 @@
 
 **生成必须串行，一次只跑一个。** 本机 24GB 统一内存装不下两个 edit（单张峰值约 13GB），并发会互相抢内存卡在早期步数——实测 4 个进程同时跑，两个卡在 2/8 步十几分钟不出图，看着像任务失败。这条**已在代码里强制**：服务端线程池固定 `max_workers=1`，`qwen_image_batch` 不再接受 `max_parallel`。队列容量上限 **100** 个未完成任务，满了立即拒绝并提示用 `qwen_image_jobs` 查看。要对比多个方案就一次性排进队列逐个跑，不要试图并发。
 
+## 提示词写法（Turbo 实测与官方共识）
+
+> 规则正本在 [`SKILL.md`「提示词写法」](../../skills/qwen-image/SKILL.md#提示词写法turbo-官方与社区共识)；这里放对照样例与来源。
+
+**不要写质量咒语。** 老 SD 时代的 `masterpiece, best quality, 8k, highly detailed` 在 Turbo 上**不提升质量、反而干扰理解**。官方模型卡示例里的 "8k" 只是描述性文字，不代表输出分辨率。要质感就写可见的东西：
+
+```text
+# 差
+masterpiece, best quality, 8k, ultra detailed, beautiful lighting
+
+# 好
+restrained editorial photography, soft north-facing daylight,
+matte highlights rather than glossy reflections, gentle shadows to the right
+```
+
+**否定式改肯定式**（负向词被后端拒绝，负面措辞在正面文本里同样让模型困惑）：
+
+| 别写 | 改写 |
+|---|---|
+| `no text on the wall` | `a plain unmarked white wall with a smooth clean surface` |
+| `no people in the street` | `an empty street, only pavement and shuttered storefronts` |
+| `no clutter` | `a bare desk with a single ceramic cup` |
+
+**多图序列三段式**（社区 25 张连续生成实测，角色不漂移）：
+
+```text
+[1 固定块]  容姿/发型/服装/基本调性 —— 所有图逐字相同，放最前
+[2 可变块]  这一张独有的姿势/表情/道具/背景事件 —— 只改这里
+[3 约束块]  光从哪来、前景背景关系、不要多余文字
+```
+
+固定块必须复制粘贴。`short black bob` 与 `chin-length dark hair` 对人同义，**对模型是两条不同指令**，会导致头发忽长忽短、成人忽变少女。**每张只改一个变量**，同时改多项会让脸和骨架崩。
+
+**编辑时写清「改什么 + 保什么」**：
+
+```text
+Replace the red plastic chair beside the table with a simple bentwood chair
+in honey-colored oak. Keep the table, room layout, camera angle, window light
+and floor unchanged; preserve the chair's original footprint and keep all four
+legs visible.
+```
+
+只说「让它更好看」模型无从下手；列出不变项才能把改动锁在局部。
+
+**来源**：[官方模型卡](https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo)（自然语言、8 步 schedule 内置、CFG=1）、[提示词指南](https://rottenwifi.com/how-to-write-prompts-for-qwen-image-2-1-turbo/)（六问清单、编辑保什么）、[25 张连续生成实测](https://note.com/relearningsquare/n/na164b9c4fc80)（三段式、每张一变量、禁咒语）。**这些是外部经验，本机未逐条复测**；与本机实测冲突时以本机为准。
+
 ## 配方速查
 
 意图 → 模式 → LoRA 组合 → prompt 要点，**统一见 [`SKILL.md` 的「按意图选工作流」表](../../skills/qwen-image/SKILL.md#按意图选工作流)**。那里是唯一真相源，本文件不再维护第二份。

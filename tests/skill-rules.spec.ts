@@ -17,6 +17,11 @@ const rules: Record<string, { skill: string; tokens: string[] }> = {
   // 单图走单数参数；2–8 只约束复数参数，别让"凑不够 2 张"变成放弃参考
   "single-vs-multi-reference": { skill: "qwen-image", tokens: ["source_image_id`（单数", "source_image_ids`（复数", "不是参考图的门槛"] },
   "cast-template-boundary": { skill: "qwen-image", tokens: ["{{face}}", "extra=", "qwen-image-cast"] },
+  // 外部共识的三条提示词规则：自然语言、禁质量咒语、否定改肯定
+  "prompt-natural-language": { skill: "qwen-image", tokens: ["自然语言", "主体", "视觉导演"] },
+  "prompt-no-quality-magic": { skill: "qwen-image", tokens: ["masterpiece", "8k", "干扰"] },
+  "prompt-positive-phrasing": { skill: "qwen-image", tokens: ["plain unmarked white wall", "肯定式", "负向词"] },
+  "prompt-one-change-per-image": { skill: "qwen-image", tokens: ["只改一个变量", "固定块", "三段式"] },
 };
 
 /** 分格叙事的硬规则：标记在 comic 技能里，核心技能只保留一句指向。 */
