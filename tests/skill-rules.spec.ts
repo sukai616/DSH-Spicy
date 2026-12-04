@@ -14,6 +14,8 @@ const rules: Record<string, { skill: string; tokens: string[] }> = {
   "pose-text-matches-skeleton": { skill: "qwen-image", tokens: ["<image1>", "骨架"] },
   "read-images": { skill: "qwen-image", tokens: ["private Bot", "read_image", "先复制", "danger-full-access", "qwen-image-refs", "does not declare image input", "不要自行断言"] },
   "import-flow": { skill: "qwen-image", tokens: ["qwen_image_import", "reference_edit.supported", "qwen-image-refs"] },
+  // 单图走单数参数；2–8 只约束复数参数，别让"凑不够 2 张"变成放弃参考
+  "single-vs-multi-reference": { skill: "qwen-image", tokens: ["source_image_id`（单数", "source_image_ids`（复数", "不是参考图的门槛"] },
   "cast-template-boundary": { skill: "qwen-image", tokens: ["{{face}}", "extra=", "qwen-image-cast"] },
 };
 

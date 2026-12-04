@@ -108,7 +108,7 @@ mflux-generate-qwen-2.1-edit \
 
 | 约束 | 值 | 说明 |
 |---|---|---|
-| 参考图张数 | **2–8** | mflux 自身上限 10，但插件参数层限制 8 |
+| 参考图张数 | **2–8**（复数参数） | mflux 自身上限 10，但插件参数层限制 8。**这是 `source_image_ids` 自身的范围，不是参考图门槛**：只参考 1 张时用 `source_image_id`（单数），两者互斥 |
 | 引用格式 | `<image1>`…`<imageN>` | 带尖括号、无空格；mflux 会自动加同样格式的前缀 token |
 | CN / 蒙版 | **禁止同用** | `edit` 与 `controlnet_image_id` / `mask_image_id` 从参数层互斥 |
 | change_strength | 不传 | 原生参考编辑走完整采样 |

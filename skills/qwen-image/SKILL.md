@@ -227,9 +227,14 @@ whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成
 
 ## 多图参考：source_image_ids
 
-Qwen 2.1 原生支持多图编辑，**本机与配套远程网关都可用**。`qwen_generate_image` 传：
+Qwen 2.1 原生支持多图编辑，**本机与配套远程网关都可用**。
+
+<!-- rule: single-vs-multi-reference -->
+**张数决定用哪个参数**：只参考 **1 张**用 `source_image_id`（单数，配 `reference_mode="edit"` 走原生单图编辑）；**2–8 张**才用 `source_image_ids`（复数）。下面的 2–8 是**复数参数自身**的范围，不是参考图的门槛——手上只有一张图时走单数路径，不要因为凑不够 2 张就放弃参考或改用手输描述。两个参数互斥，同时传会报错。
+
+`qwen_generate_image` 传：
 - `reference_mode: "edit"`
-- `source_image_ids: [id1, id2, …]`（**2–8 张**已导入图片。mflux 自身上限是 10，但插件参数层限制为 8，超了直接报错）
+- `source_image_ids: [id1, id2, …]`（**2–8 张**已导入图片。mflux 自身上限是 10，但插件参数层限制为 8，超了直接报错；**只有 1 张时改用 `source_image_id`，不要塞进数组**）
 - prompt 里用 `<image1>`、`<image2>` 明确指代，例如：
   「保持 <image1> 的人物身份和脸，换成 <image2> 的服装；姿势与机位沿用 <image1>。」
 
