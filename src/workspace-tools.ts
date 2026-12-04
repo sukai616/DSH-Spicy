@@ -201,7 +201,7 @@ export function registerWorkspaceTools(ctx: Context, worker: Worker) {
     parameters: {
       id: { type: "string", description: "32-character asset id (resource library) or job id (gallery). Mutually exclusive with path." },
       path: { type: "string", description: "Existing absolute or ~/ image path on the DSH host. Mutually exclusive with id." },
-      name: { type: "string", description: "Optional file name for the copy, e.g. face-douyin.png. Defaults to the source basename; transforms append .prepared.png." },
+      name: { type: "string", description: "Optional file name for the copy, e.g. face-crop.png. Defaults to <id8>-<basename> (or source basename for path); transforms append .prepared.png." },
       crop: {
         type: "object", additionalProperties: false,
         description: "Crop as fractions of the source (0–1, origin top-left). All four are required together. Use it to remove UI chrome, watermarks or unrelated background instead of naming them in the prompt.",

@@ -5,6 +5,7 @@ import { resolveConfig } from "./resolved-config.js";
 import {
   CAST_ROLES,
   ROLE_LABEL,
+  ROLE_ORDER,
   isRole,
   mergePrompt,
   castGroup,
@@ -432,7 +433,7 @@ export function registerCastTool(ctx: Context, worker: Worker) {
             result: JSON.stringify({
               revision: await revisionOf(dir),
               group: summary(group),
-              note: "已加入分组。resolve 会按 pose → face → body → outfit → style → scene 的顺序排图序。",
+              note: `已加入分组。resolve 会按 ${ROLE_ORDER.join(" → ")} 的顺序排图序。`,
             }),
           };
         }

@@ -46,6 +46,14 @@ describe("qwen_image_inspect", () => {
     expect(r.width).toBe(1);
   });
 
+  test("distinct ids with the same image.png basename do not overwrite each other", async () => {
+    const r1 = await inspectImage({ id: "a".repeat(32) }, library);
+    const r2 = await inspectImage({ id: "b".repeat(32) }, library);
+    expect(r1.copy).not.toBe(r2.copy);
+    expect(r1.copy).toContain("aaaaaaaa-image.png");
+    expect(r2.copy).toContain("bbbbbbbb-image.png");
+  });
+
   test("a 32-hex id that exists nowhere names both locations", async () => {
     await expect(inspectImage({ id: "c".repeat(32) }, library))
       .rejects.toThrow(/assets\/images.*images|qwen_image_resources/);

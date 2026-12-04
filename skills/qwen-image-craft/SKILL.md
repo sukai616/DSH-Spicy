@@ -41,7 +41,7 @@ so waist to hip is a gentle continuous slope rather than a sharp hourglass break
 
 第 ④ 层最容易漏。它是“臀部臃肿但其他地方太骨感”的唯一成因——模型把臀和腿当两个独立部件渲染。
 
-**体量双向**：只写 anti-wasp 会塌成偏瘦；只堆 soft belly 会出孕肚/ bloating。正确写法：
+**体量双向**：只写 anti-wasp 会塌成偏瘦；只堆 soft belly 会出孕肚/ bloating。以下反差锚点（与 `ROLE_TEMPLATE.body` 一致）是本机针对身形漂移实测有效的**特例**；日常背景/UI 干扰仍遵守 `qwen-image` 与 `qwen-image-refs` 的正面表述原则，不要把 `NO ...` 泛用到场景排除：
 
 ```
 FIGURE — copy <image2> proportions literally: soft but not slim, soft but not heavy.
@@ -102,22 +102,22 @@ a distinct crease where the seat meets the back of the thigh
 | AnyAngle | `anyangle.safetensors` | 相机角度变换 |
 | VNCCS PoseStudio | `vnccs-pose.safetensors` | 姿势迁移 |
 
-**VNCCS 的指令格式**（从官方 ComfyUI 工作流提取）：
+**VNCCS 的指令格式**（注意 `<image1>` / `<image2>` **无空格**，与 `qwen-image` 规则一致）：
 
 ```
-replace the pose of <image 2> with the pose of <image 1>. keep the character of <image 2>
+replace the pose of <image2> with the pose of <image1>. keep the character of <image2>
 ```
 
 `source_image_ids = [姿势图, 角色图]` —— **顺序反了不报错，但脸会朝错方向**，是静默失败。
 
-**CLI / edit 路线同理，且这是最容易被漏掉的一条**（2026-11-27 实测）：`images[0]` 是 edit 的起点图，姿势图必须在第一位、脸图顺延。同 seed 同 prompt 只调图序，脸图在前时姿势退化成默认站姿（身份 0.665–0.734），姿势图在前时姿势贴合、身份反而更高（**0.787–0.799**）。给骨架却"没生效"、或姿势莫名变成站姿，先查图序，不要先去调 LoRA 强度或 strength。
+**CLI / edit 路线同理，且这是最容易被漏掉的一条**（本机实测）：`images[0]` 是 edit 的起点图，姿势图必须在第一位、脸图顺延。同 seed 同 prompt 只调图序，脸图在前时姿势退化成默认站姿（身份 0.665–0.734），姿势图在前时姿势贴合、身份反而更高（**0.787–0.799**）。给骨架却"没生效"、或姿势莫名变成站姿，先查图序，不要先去调 LoRA 强度或 strength。
 
 **骨架图不必是真人照提取的才能用**：手绘图、3D 人偶这类**线条画**做 OpenPose 检出率 0%（它是关键点检测器），但把这类图**整张当作 edit 的参考图**直接喂进去是有效的——本机实测用自绘彩色骨架作 `<image1>` 成功复现坐姿。前者是"提关键点喂 CN"，后者是"整图喂视觉编码器"，是两条不同的通路，不要混为一谈。
 
 **喂给 `controlnet_image_id` 的控制图，有两类实测可用的输入**（均须自己先做好再 `qwen_image_import(kind="control")`，插件不会替你提取）：
 
-1. **真人照片提取的 OpenPose 彩色骨架**（黑底、彩色关节与肢体连线）。实测（2026-11-26）：彩色骨架 @0.5 在深蹲、举臂、盘腿、背影上全部正确。
-2. **黑底白线的边缘图**（Canny + 加粗，做法见下节「ControlNet 骨架控制」）。2026-11-27 的反相实测里 @0.5 最佳。
+1. **真人照片提取的 OpenPose 彩色骨架**（黑底、彩色关节与肢体连线）。本机实测：彩色骨架 @0.5 在深蹲、举臂、盘腿、背影上全部正确。
+2. **黑底白线的边缘图**（Canny + 加粗，做法见下节「ControlNet 骨架控制」）。本机反相实测 @0.5 最佳。
 
 **不可用的输入**：手绘线稿、3D 人偶渲染图交给 OpenPose 提取的检出率是 **0%**（它是人体关键点检测器，不认线条画和美术模型）——所以不能"先画个人偶再提骨架"。**白底黑线**的线稿会把黑线画进衣服和腿，整张作废。线稿类输入出问题，原因在极性和强度，不在“线稿”本身。
 
@@ -137,11 +137,11 @@ $QWEN_PY "$QWEN_EVAL_TOOLS/make_pose.py" <真人姿态图> pose.png
 
 **推荐流程**：①文生图出一张满意的基础人物 → ②换角度用 AnyAngle @0.8–1.0 → ③换姿势用 VNCCS @0.5 → ④整批共用同一 seed 以便归因。
 
-**VNCCS 强度实测（2026-11-27）**：0.5 最优（身份 0.720），0.3 降到 0.390、0.7 降到 0.461。强度只影响姿势执行力度，不是越高越好，**0.5 最均衡，不必调高**。
+**VNCCS 强度实测**：0.5 最优（身份 0.720），0.3 降到 0.390、0.7 降到 0.461。强度只影响姿势执行力度，不是越高越好，**0.5 最均衡，不必调高**。
 
 ## ControlNet 骨架控制（1:1 复刻现成照片的姿态）
 
-**先看结论：ControlNet 不是"姿势精确的唯一办法"。** 实测（2026-11-26/27）表明——`edit` + `vnccs-pose` LoRA + 具体姿势文字，在深蹲、举臂、盘腿坐地、背影站姿上**姿势全部正确，且同时锁住身份**（身份 0.51–0.72）。CN 的价值是别处：
+**先看结论：ControlNet 不是"姿势精确的唯一办法"。** 本机实测表明——`edit` + `vnccs-pose` LoRA + 具体姿势文字，在深蹲、举臂、盘腿坐地、背影站姿上**姿势全部正确，且同时锁住身份**（身份 0.51–0.72）。CN 的价值是别处：
 
 | 需求 | 走哪条 |
 |---|---|
@@ -170,7 +170,7 @@ qwen_generate_image(controlnet_image_id=<线稿>, controlnet_strength=0.45~0.5, 
 
 **极性铁律**：喂**白底黑线**会把黑线画进衣服和腿，整张作废——这不是强度问题，是极性反了。**黑底白线**才干净。
 
-**strength 分界（反相线稿实测）**：0.9 照抄彩色人偶 / 0.65 姿势对但脸漂 / 0.55 稳 / **0.5 最佳（首选）** / 0.45 姿势仍准且文字权重更高 / 0.4 文字权重最大。提示词加 `Real human skin and real fabric, not a mannequin and not a drawing` 和 `No lines, no outlines, no sketch marks anywhere`；脸要稳再补具体五官（`soft rounded East Asian features, dark almond eyes, small straight nose, full lips`），**不要**指望第二段 edit 换脸——脸已对时那是空转，输出≈输入。
+**strength 分界（反相线稿实测）**：0.9 照抄彩色人偶 / 0.65 姿势对但脸漂 / 0.55 稳 / **0.5 最佳（首选）** / 0.45 姿势仍准且文字权重更高 / 0.4 文字权重最大。提示词用正面质感描述（`real human skin texture, natural woven fabric, candid live-action photograph, clean photorealistic surfaces`）；脸要稳再补具体五官（`soft rounded East Asian features, dark almond eyes, small straight nose, full lips`），**不要**指望第二段 edit 换脸——脸已对时那是空转，输出≈输入。
 
 **身材比例**：strength 0.4 时文字生效。蹲坐姿势下**不要写“躯干要短”**——问题在腿被画小。改写成 `extremely long limbs, even folded they fill almost half the frame height, torso less than a third`（躯干/腿从 1.6 降到 1.1）。
 

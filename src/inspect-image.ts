@@ -147,8 +147,13 @@ export async function inspectImage(args: InspectArgs, library: string, python?: 
   if (!IMAGE_EXT.has(ext))
     throw Error(`不是支持的图片格式（${ext || "无扩展名"}）：${source}。只支持 PNG/JPEG/WebP/GIF。`);
 
-  // 目标文件名：默认原名；有变换时加后缀，避免和原图混淆。
-  const baseName = args.name ? basename(args.name) : basename(source);
+  // 目标文件名：默认原名；用 id 读取时带 8 位 id 前缀，避免多个资源库的 image.png 互相覆盖；
+  // 有变换时加 .prepared.png 后缀，避免和原图混淆。
+  const baseName = args.name
+    ? basename(args.name)
+    : args.id
+      ? `${String(args.id).slice(0, 8)}-${basename(source)}`
+      : basename(source);
   const stem = baseName.replace(/\.[^.]+$/, "");
   const wantsTransform = Boolean(args.crop) || (args.max_side ?? 0) > 0;
   const fileName = wantsTransform ? `${stem}.prepared.png` : baseName;
@@ -192,7 +197,7 @@ export async function inspectImage(args: InspectArgs, library: string, python?: 
     original_height: originalSize?.height ?? null,
     applied,
     note: wantsTransform
-      ? "已按 crop/max_side 处理并写入可读副本。对 copy 路径调用 read_image 查看裁剪结果是否符合预期；不满意就调整比例重试，原图未改动。"
+      ? "已按 crop/max_side 处理并写入可读副本。对 copy 路径调用 read_image 查看裁剪结果是否符合预期；不满意就调整比例重试，原图未改动。要拿裁剪副本出图须先 qwen_image_import(path=copy) 拿新资源 ID。"
       : "现在对 copy 路径调用 read_image。原始文件未改动；这是可读副本，不是新资源，不需要导入。",
   };
 }

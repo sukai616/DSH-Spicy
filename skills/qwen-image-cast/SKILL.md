@@ -79,24 +79,24 @@ role 拼错会直接报错，不会静默退化成「不限定」。
 
 正确分工：分组负责「取哪几张图 + 用什么句式框住它们」，**具体内容由 agent 每次读图后现写进 `prompt` 参数**。默认句式（`ROLE_TEMPLATE`）已经提供了「copy proportions literally」「Background per <imageN>」这类**指向性**约束，足够框住模型；补内容是你的活。
 
-**先看一眼再生成**：`qwen_image_cast(action="resolve")` 会为每张图返回 `kind`、`width`×`height` 和 `tags`。`role` 与 `kind` 是**多对多**关系（一张 `source` 全身照既可以是 body 也可以是 outfit，真人姿势照也能当 pose），所以写入时不做硬校验——但你要在 resolve 的输出里自己核对：
+**先看一眼再生成**：`qwen_image_cast(action="resolve")` 会为每张图返回 `kind`、`width`×`height` 和 `tags`。`role` 与 `kind` 是**多对多**关系（一张 `source` 全身照既可以是 body 也可以是 outfit，真人姿势照也能当 pose），所以写入时不做硬校验。但**这些只是元数据线索**，role 适配看实际画面不看尺寸（见 `qwen-image` 的「读图补提示词」），必须先用 `qwen_image_inspect` + `read_image` 逐张看图核对：
 - `role=pose` 最好是 `control`（线稿/骨架）
-- `role=face` 要选脸占比大的图；1224×2688 的全身照当 face 会锁不住身份，先提醒用户补特写
+- `role=face` 看画面里脸是否清晰占主且无遮挡/无 UI（不要只凭宽高尺寸就武断报「必须补特写」；若整图里脸太小或带界面，按下方流程先裁后导）
 - `control` 图用在 `face`/`body`/`outfit` 通常不合适，`mask` 图不该出现在任何 role
 
 **体检**：**不强制角色齐全**——只放脸、只放身材、只放姿势或只放场景都是合法分组，需要时用 `roles=...` 再组合另一个分组补足。`check` 只报真正的问题：成员资源已删除、超张数上限、`pose` 角色放了非骨架图。
 
-## 分组素材不合规怎么办（先看这里，再决定用不用 cast）
+## 分组素材不合规怎么办
 
 <!-- rule: cast-does-not-bypass-refs -->
 **`cast` 只负责「取哪几张图 + 用什么句式」，不豁免 `qwen-image-refs` 的素材合规要求。** 分组里躺着带界面叠加层（状态栏、搜索框、按钮、点赞数字、底部图标栏）的截图，不因为它在分组里就变成合规素材——**分组不能给素材做背书**。
 
-`check` 与 `resolve` 都**只看元数据**（`kind`、尺寸、tags），不判断画面内容，所以「一张带 UI 的截图当 face」能一路静默通过。合规判断只能靠你自己 `read_image` 看图。
+`check` 与 `resolve` 都**只看元数据**（`kind`、尺寸、tags），不判断画面内容，所以「一张带 UI 的截图当 face」能一路静默通过。合规判断只能靠你自己 `qwen_image_inspect` + `read_image` 看图。
 
 判定顺序（必须按这个顺序，不要反过来）：
 
-1. 先 `resolve` 拿图序，再**逐张 `read_image`** 看实际画面。别跳。
-2. 发现不合规成员 → **暂停出图**，按 `qwen-image-refs` 的「UI 截图」硬门禁处理：`qwen_image_inspect` 裁剪 → `read_image` 确认 → `qwen_image_import(path=副本)` 拿**新资源 ID**。
+1. 先 `resolve` 拿图序，再**用 `qwen_image_inspect` + `read_image` 逐张看实际画面**。别跳。
+2. 发现不合规成员 → **暂停出图**，按 `qwen-image-refs` 的「参考图合规与 UI 裁切硬门禁」处理：`qwen_image_inspect` 裁剪 → `read_image` 确认 → `qwen_image_import(path=副本)` 拿**新资源 ID**。
 3. 用新 ID 出图。此时**不能用 `cast=`**（新 ID 不在分组里），改为手拼：
 
 ```text

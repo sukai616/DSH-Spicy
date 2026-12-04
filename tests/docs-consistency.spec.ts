@@ -190,16 +190,17 @@ describe("skills stay short and free of experiment logs", () => {
     expect(bundledSkill("qwen-image-cast").content.length).toBeLessThan(6000);
     // 分格叙事手册按方案要求控制在 6000 字符以内
     expect(bundledSkill("qwen-image-comic").content.length).toBeLessThan(6000);
+    expect(bundledSkill("qwen-image-manage").content.length).toBeLessThan(6000);
     expect(bundledSkill("studio-model-setup").content.length).toBeLessThan(12000);
   });
 
-  test("the core skill carries rules, not dated experiment notes or personal paths", () => {
+  test("skills carry rules, not dated experiment notes or personal paths", () => {
     for (const file of skillFiles) {
       const text = read(file);
       expect(text, file).not.toMatch(/\/Users\/|Documents\/deepseek-harness/);
       expect(text, file).not.toMatch(/个人知识库|SOP §/);
+      expect(text, `${file}: 技能正文不留 YYYY-MM-DD 实验日期，放进 docs/`).not.toMatch(/\b20\d\d-\d\d-\d\d\b/);
     }
-    expect(read("skills/qwen-image/SKILL.md")).not.toMatch(/\b20\d\d-\d\d-\d\d\b/);
   });
 
   test("the core skill points to the on-demand skills instead of embedding their details", () => {

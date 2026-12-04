@@ -10,7 +10,7 @@
 > 本文曾与 SKILL 各维护一份意图表，已经漂移过两次（1024 vs 1536、edit 是否强制 full）。
 > **不要再往本文加意图表**——要改组合先改 SKILL，这里只写「按 SKILL 的 X 行执行」。
 
-**第 0.5 步：读图。** 出图前把进 `source_image_ids` 的图**复制到当前会话可读的位置**（工作区或临时目录）再 `read_image`；直读图库原路径会被工作区沙箱拦下，报错长得像「权限/私有 Bot」而不是路径问题，**写下这张图里实际是什么，而不是这类图通常是什么**。泛化描述（「自然站姿」「标准五官」「休闲装」）会压过参考图，比不写更糟；读不到就问用户或排除该成员，不要用默认值填坑。六个 role 的对照表见 SKILL「读图补提示词」。
+**第 0.5 步：读图。** 出图前对所有进 `source_image_ids` 的图**先调 `qwen_image_inspect` 拿可读副本，再调 `read_image`**（不要自己拼 `cp`）；直读图库原路径会被工作区沙箱拦下，报错长得像「权限/私有 Bot」而不是路径问题。**写下这张图里实际是什么，而不是这类图通常是什么**——泛化描述（「自然站姿」「标准五官」「休闲装」）会压过参考图，比不写更糟；读不到就问用户或排除该成员，不要用默认值填坑。六个 role 的对照表见 `qwen-image-refs`。
 
 **第 0 步：确认工具在不在。** DSH 的工具表在会话创建时固定——插件升级/重启后已开的会话仍是旧表。先看本会话有没有 `qwen_generate_image`；没有就 `curl -s -o /dev/null -w "%{http_code}" <GUI>/api/qwen-studio/state` 探插件：200 = 插件在跑、本会话工具表旧（要新建会话）；非 200 = 插件没载入。判断与降级规范见 SKILL「先确认工具在不在」，**不要凭感觉说是"环境问题"然后自己拼载荷冒充工具调用**。
 
@@ -42,7 +42,7 @@
 
 ## 提示词写法（Turbo 实测与官方共识）
 
-> 规则正本在 [`SKILL.md`「提示词写法」](../../skills/qwen-image/SKILL.md#提示词写法turbo-官方与社区共识)；这里放对照样例与来源。
+> 规则正本在 [`SKILL.md`「提示词写法」](../../skills/qwen-image/SKILL.md#提示词写法)；这里放对照样例与来源。
 
 **不要写质量咒语。** 老 SD 时代的 `masterpiece, best quality, 8k, highly detailed` 在 Turbo 上**不提升质量、反而干扰理解**。官方模型卡示例里的 "8k" 只是描述性文字，不代表输出分辨率。要质感就写可见的东西：
 
@@ -115,14 +115,14 @@ legs visible.
 mflux-generate-qwen-2.1-edit \
   --model ~/.dsh/qwen-studio/models/qwen-image-2.1 --quantize 8 \
   --image-paths <姿势图> <裁到只剩脸的正脸图> [可选: <身材/穿搭图>] \
-  --prompt "Replace the pose of the woman in <image2> with the pose shown in <image1>. Keep her exact identity, face, hairstyle and skin tone from <image2>. <image1> only defines body position and limb placement - ignore its colored lines and joint dots entirely, do not copy its style. <姿势文字>. <服装>. Full body in frame head to toe. Plain warm grey studio wall, soft even lighting. One single photorealistic photograph." \
+  --prompt "Replace the pose of the woman in <image2> with the pose shown in <image1>. Keep her exact identity, face, hairstyle and skin tone from <image2>. <image1> defines only the body pose and limb placement; render a real person in natural clothing and studio light. <姿势文字>. <服装>. Full body in frame head to toe. Plain warm grey studio wall, soft even lighting. One single photorealistic photograph." \
   --lora-paths mva-angles.safetensors vnccs-pose.safetensors consistency-lora.safetensors \
   --lora-scales 0.6 0.5 0.5 \
   --steps 8 --seed <N> --width 512 --height 768 --output-resolution 512 \
   --output out.png
 ```
 
-**prompt 三件事**：① 明确写"换 <image2> 的姿势为 <image1> 的姿势"；② 明确写"忽略骨架的线条与关节点，不要复制它的画风"；③ 仍要写一句姿势文字兜底（见下）。
+**prompt 三件事**：① 明确写"换 <image2> 的姿势为 <image1> 的姿势"；② 正面声明 `<image1>` 只提供人体姿势与肢体位置、渲染为真实人物与自然衣物（遵循正面表述，不堆排除句）；③ 仍要写一句姿势文字兜底（见下）。
 
 **参数起点**（已收敛，不必再搜 LoRA）：
 
@@ -203,7 +203,7 @@ mflux-generate-qwen-2.1-controlnet \
 ```
 
 **要点**：
-- 控制图有两类实测可用：**真人照片提取的黑底彩色 OpenPose COCO-18 骨架**，或 **黑底白线的边缘图**（Canny + 加粗，见 SKILL「ControlNet 骨架控制」）。手绘线稿、3D 人偶交给 OpenPose 提取的检出率是 **0%**——它是人体关键点检测器，不认线条画。
+- 控制图有两类实测可用：**真人照片提取的黑底彩色 OpenPose COCO-18 骨架**，或 **黑底白线的边缘图**（Canny + 加粗，见 `qwen-image-craft`「ControlNet 骨架控制」）。手绘线稿、3D 人偶交给 OpenPose 提取的检出率是 **0%**——它是人体关键点检测器，不认线条画。
 - **白底黑线**的线稿会把黑线画进衣服和腿（极性反了），整张作废；早期“灰度线稿一律崩成插画”的说法已被这条极性发现修正。
 - strength 从 **0.45–0.5** 起测。
 - 检出率 2.0–3.6% 属正常，低于 0.1% 说明输入不是真人照片。

@@ -9,7 +9,7 @@ whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成
 > **本文是判断正本**：意图分流、LoRA 组合、模型参数真值（步数 / guidance / text_encoder / 尺寸规则）都以这里为准。
 > - 命令骨架、完整实测数据、失败模式与验收步骤在 [`docs/recipes/workflow-routing-v1.md`](../../docs/recipes/workflow-routing-v1.md)，本文不复制。
 > - 只要安装、连服务器或检查权重，不是出图：用 `studio-model-setup`。
-> - 按需加载的补充技能：`qwen-image-refs`（用到参考图时：读图补提示词、搜索/导入参考图）、`qwen-image-cast`（固定角色分组）、`qwen-image-craft`（姿势/角度、身形比例、ControlNet、三视图、评测）。日常纯文生图不需要它们。
+> - 按需加载的补充技能：`qwen-image-refs`（读图、检查/对比结果、UI 裁切合规硬门禁、搜图导入、两趟编辑）、`qwen-image-cast`（固定角色分组与不合规成员改手拼）、`qwen-image-craft`（姿势/角度、身形比例、ControlNet、三视图、量化评测）、`qwen-image-comic`（漫画/四格/条漫/分镜序列）、`qwen-image-manage`（预设保存/加载、远程同步与进度、批量队列、图库检索、客观评分）。日常纯文生图不需要它们。
 > - 写法约定：每条规则标明适用范围（本机 / 远程）；“实测”指作者在 M3 / 24GB 上测过，“推断”和“未验证”会单独标出。
 
 ## 执行路由
@@ -23,7 +23,7 @@ whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成
 - 步数：8，不改
 - 张数：1 张，不 batch
 - **不省**：读图、**素材合规预处理**、姿势文字、必需的身份/身材锚点——这些是正确率的前提，省了就变成"验证出一张废图"，成本更高
-- **「快速」只压缩尺寸、步数和张数，不压缩正确性**。尤其：参考图带界面叠加层时必须先裁后导，重新拿到资源 ID 再出图——带 UI 的素材提交上去，出来的就是一张要重做的废图，反而更慢。判定与步骤见 `qwen-image-refs` 的「UI 截图的额外处理」硬门禁。
+- **「快速」只压缩尺寸、步数和张数，不压缩正确性**。尤其：参考图带界面叠加层时必须先裁后导，重新拿到资源 ID 再出图——带 UI 的素材提交上去，出来的就是一张要重做的废图，反而更慢。判定与步骤见 `qwen-image-refs` 的「参考图合规与 UI 裁切硬门禁」。
 
 所以快速验证的流程是：读图 → **（素材不合规时）裁剪 + 重新导入拿新 ID** → 写准 prompt → 出 1 张中档 → 报告结果与偏差。**不包括**：跳过读图、跳过素材预处理、用通用站姿顶替、猜一个场景了事。
 
@@ -68,10 +68,10 @@ whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成
 | guidance | 只能是 1，其他值被后端拒绝 | 1–10 |
 | negative_prompt | 不传（被拒绝）；把要避免的内容写成正面描述 | 可用，只传负向词会把 guidance 抬到 2.5 |
 | image_mode | 不传（被拒绝） | `turbo` / `quality` |
-| 尺寸 | 默认 896×1216；32 的倍数；总像素 ≤ 约 6.5MP（2560²）；2720² 起解码阶段显存不足 | schema 256–4096 |
+| 尺寸 | 默认 896×1216（纯文生图）；32 的倍数；总像素 ≤ 约 6.5MP（2560²），2720² 起解码显存不足；**多图 edit（2–3 图）在 24GB 下 `896×1216` 易大 swap 超时，3 图不可用，先用 `448×608` 或 `512×768` 验证** | schema 256–4096 |
 | text_encoder | 默认 `full`；`small` 只用于英文快速试稿；edit / ControlNet / 蒙版强制 `full` | — |
 | 队列 | 单 worker 串行，容量 100 | 网关自己的队列 |
-| 原生编辑 `edit` | linear、32 倍数、2–8 张参考图、不与 change_strength / 蒙版 / ControlNet 混用 | 同 |
+| 原生编辑 `edit` | linear、32 倍数、1 张用 `source_image_id` / 2–8 张用 `source_image_ids`、不与 change_strength / 蒙版 / ControlNet 混用 | 同 |
 
 ### 提示词写法
 
@@ -82,10 +82,10 @@ whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成
 **禁止质量咒语。** `masterpiece`、`best quality`、`8k`、`highly detailed` **不提升质量，反而干扰理解**；要质感写可见特征。
 
 <!-- rule: prompt-positive-phrasing -->
-**否定式改肯定式。** 负向词被拒绝，负面措辞同样让模型困惑：`no text on the wall` → `a plain unmarked white wall`。
+**否定式改肯定式。** 负向词被拒绝，场景/背景/UI 干扰用负面措辞同样把干扰拉回注意力：`no text on the wall` → `a plain unmarked white wall`（不要写 `ignore UI`、`no watermark`）。唯一特例是 `qwen-image-craft` 里经本机实测的身形反差锚点（与内置 `ROLE_TEMPLATE.body` 一致），不要泛用到背景或界面排除。
 
 <!-- rule: prompt-one-change-per-image -->
-**一次只改一个变量。** 同时改姿势+场景+道具+光线会让脸和骨架崩。多图序列用**三段式**（固定块逐字复制/可变块/约束块）：`short black bob` 与 `chin-length dark hair` 对人同义、对模型是两条指令，会致角色漂移。样例见 [workflow 提示词节](../../docs/recipes/workflow-routing-v1.md)。
+**一次只改一个变量。** 同时改姿势+场景+道具+光线会让脸和骨架崩。多图序列用**三段式**（固定块逐字复制/可变块/约束块）：`short black bob` 与 `chin-length dark hair` 对人同义、对模型是两条指令，会致角色漂移。样例见 [workflow 提示词节](../../docs/recipes/workflow-routing-v1.md)。需要改文字/换招牌/加具体道具时走 `qwen-image-refs` 的「两趟编辑（先删后加）」；多格漫画角色与换脸则严禁链式（见 `qwen-image-comic` 与 `qwen-image-craft`）。
 
 <!-- rule: prompt-composition-by-mechanism -->
 **构图靠机制，不靠堆词。** 全身入画与机位由 `mva-angles@0.6`、画幅、`images[0]` 的构图基底决定（无 mva 时单图 edit 只出半身特写，需以 `<mva> full body view.` 开头）；画幅不够就换宽画幅（如 9:16 `768×1376`），不是加词。prompt 最多留原句 `Full body in frame head to toe.`，**禁止自造「相机后退」「脚下留地板」这类机位细节**。
@@ -116,7 +116,7 @@ whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成
 | 想精确还原服装或身材细节 | txt2img 或 `edit` | 主方案三件或全无 | 先试写进提示词（喂图会稀释身份）；必须还原某件具体服装时才走下一行 |
 | 改背景 / 道具（不动人） | 局部重绘：`source_image_id` + `mask_image_id`（走 ControlNet-Union 变体，需 Union 权重；不必另传控制图） | 无 LoRA | 白色重画、黑色保留；无身份参考，会破坏身份，绝不重绘人脸 |
 | 多参考图合成（脸图+身材图+服装图都要喂） | `edit` | mva@0.6 + vnccs@0.5 | 无姿势图时脸图第一；有姿势图时姿势图第一；每张图先裁掉无关配饰和背景（防止参考图里的无关物件被带进结果） |
-| **「用某个人」/ 固定角色反复出图** | `edit`（cast） | 分组自带或主方案三件 | **`cast="名字"`**，不要手拼 ID；角色桶决定图序与句式，见「分组」节 |
+| **「用某个人」/ 固定角色反复出图** | `edit`（cast） | 分组自带或主方案三件 | **`cast="名字"`**，不要手拼 ID（**例外**：分组里有成员不合规、已裁剪并重新导入换了新 ID 时，cast 展不开新 ID，必须改用 `source_image_ids` 手拼，见「分组」节与 `qwen-image-cast`）；角色桶决定图序与句式 |
 | 三视图锁身份 + 身材（未实测） | `edit` | **无 LoRA** | `<image1>`/`<image2>`/`<image3>` = 正/侧/背；2–8 张；不能配 ControlNet/蒙版；细节见 `qwen-image-craft` |
 | 要验证生成结果 | — | — | 先目视排除明显失败，再用 `qwen_image_score`；量化评测见 `qwen-image-craft` |
 
@@ -138,7 +138,7 @@ whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成
 **任何要看图的场景（出图前、确认素材、检查结果）都必须自己读图**，把“这张图里实际是什么”写进 prompt，不能写“这类图通常是什么”：泛化描述会压过参考图，比不写更糟；也不能指望分组里存模板。
 
 - **不要说自己看不见**：刚生成的图直接看附件；其他图**调 `qwen_image_inspect` 拿可读副本再读**，不要自己拼 mkdir/cp 或先试直读。直读报 `private Bot` 是 `read_image` 拦了越界路径（`danger-full-access` 也一样），不是图坏了。
-- **报 `does not declare image input` / `IMAGE_UNSUPPORTED_MODEL` 时先做完上一条的复制重试**：它只说明宿主没声明图片输入，不等于模型看不了。仍失败就如实报错并请用户决定（换模型，或由用户文字讲图）。
+- **报 `does not declare image input` / `IMAGE_UNSUPPORTED_MODEL` 时先按上一条调 `qwen_image_inspect` 重试**：它只说明宿主没声明图片输入，不等于模型看不了。仍失败就如实报错并请用户决定（换模型，或由用户文字讲图）。
 - **两条禁令**：不要自行断言「我是文本模型、无法解析图片」（可能只是配置没声明），也不要假装已看到内容；只看到一部分就只描述看到的。
 - 实在拿不到内容就问用户或把该成员从本次出图排除，**不要编**。
 - 具体做法（取图路径、六个 role 的“错误写法 vs 如实写法”对照表、UI 覆盖层处理、裁脸）在 `qwen-image-refs` 技能；**只要要看图（参考图、素材确认、结果检查）就先加载它**。
@@ -146,11 +146,11 @@ whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成
 <!-- rule: role-fit-by-content-not-size -->
 **role 适配看画面，不看尺寸。** 脸占比、朝向、特写还是全身决定用途，`width×height` 只是线索；带 UI 的截图当 face 要裁到只剩脸（见 `qwen-image-refs`）。只按尺寸套规则会误报成「必须先补特写」。
 
-**三条通用铁律**：① **文本编码器默认 `full`（完整 Qwen3-VL-8B）**。只有同时满足「快速试稿 + 英文提示词 + 画面里不需要文字或数字 + 不是原生参考编辑/结构控制」才显式传 `text_encoder="small"`（Qwen3.5-0.8B + text-fusion，峰值约省 5GB、更快）；`small` **只对英文可靠**，数字会渲染错、细节明显下降，中文提示词与要交付的定稿一律 `full`。② 除主方案三件与表内成对组合外，任何附加 LoRA 都稀释身份，要别的效果就另起任务；纯文生图不加 LoRA，直接用默认 Turbo 权重 + 8 步；③ 参考图串味靠裁不靠提示词，提高分辨率完全无效。
+**三条通用铁律**：① **文本编码器默认 `full`（完整 Qwen3-VL-8B）**。只有同时满足「快速试稿 + 英文提示词 + 画面里不需要文字或数字 + 不是原生参考编辑/结构控制」才显式传 `text_encoder="small"`（Qwen3.5-0.8B + text-fusion，峰值约省 5GB、更快）；`small` **只对英文可靠**，数字会渲染错、细节明显下降，中文提示词与要交付的定稿一律 `full`。② 除主方案三件与表内成对组合外，任何附加 LoRA 都稀释身份，要别的效果就另起任务；纯文生图不加 LoRA，直接用默认 Turbo 权重 + 8 步；`lora_paths` 与 `lora_scales` 一一对应（工具省略权重时默认 `1.0`，面板默认 `0.8`，不要漏传；切换 LoRA 或 `text_encoder` 会重载模型）。③ 参考图串味靠裁不靠提示词，提高分辨率完全无效。
 
 **验证的执行边界**：日常单张先目视 + `qwen_image_score` 看 flags；要 A/B、量化结论或核对身份/姿势/比例时才加载 `qwen-image-craft`。极端姿势与审美以目视为主。命中 `heavy-grain` / `texture-overload` 用 `qwen_image_reroll` 重投（同 prompt、seed+1，原图保留）。
 
-**要指定姿势/角度、身形比例、ControlNet 骨架或三视图 → `qwen-image-craft`；漫画/分格叙事 → `qwen-image-comic`**（两者未验证项已逐条标注）。
+**要指定姿势/角度、身形比例、ControlNet 骨架或三视图 → `qwen-image-craft`；漫画/分格叙事 → `qwen-image-comic`**（两者实测与未验证边界均已逐条标注）。
 
 ## 搜索参考图 → 导入 → 图生图
 <!-- rule: import-flow -->
@@ -168,7 +168,7 @@ whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成
 2. 调用 `qwen_generate_image`。**画面比例必选**，七个比例来自权重包 README 的官方 `aspect_ratios`，每个比例三档：快稿 / 中档 / 官方。默认 3:4 中档 896×1216。官方档为 1:1 2048×2048、4:3 2400×1792、3:4 1792×2400、3:2 2528×1696、2:3 1696×2528、16:9 2752×1536、9:16 1536×2752（均约 4.2–4.3MP）。这些数是按 **32 像素对齐**的近似值（16:9 实为 43:24），别改成数学精确比例；三档都保持 32 的倍数，因为原生参考编辑硬性要求 32 倍数。
 3. **尺寸边界**：schema 放行到 4096 不等于能出图——总像素别超 `2560²` 的量，`2720²` 起在 VAE 解码处失败、白烧约 45 分钟；步数用 8，要更多细节走 LoRA 与分辨率。耗时表见 [workflow 路线四](../../docs/recipes/workflow-routing-v1.md)。
 4. 工具执行期间，对话和左侧「图像」显示任务状态；本机和配套 Qwen 网关提供真实采样步数；普通远程 Images API 只能显示处理状态。不要编造百分比、耗时或实时半成品图片。
-5. 成功后直接呈现工具图片附件，保留完整任务 ID 供后续迭代。无需再查找、复制、导入图片或把附件 JSON/文件路径当成图片展示。图库开启隐私模式时，未收藏结果进入隐私图库；对话中的图片与进度照常显示。
+5. 成功后直接呈现工具图片附件，保留完整任务 ID 供后续迭代。无需再查找、复制、导入图片，也不要把附件 JSON 或宿主本机路径手写成 Markdown 图片链接（含空格路径会失效）。图库开启隐私模式时，未收藏结果进入隐私图库；对话中的图片与进度照常显示。
 
 ## 继续调整
 
@@ -228,6 +228,8 @@ Qwen 2.1 原生支持多图编辑，**本机与配套远程网关都可用**。
 ## 分组：一个主体一套素材（qwen_image_cast）
 <!-- rule: cast-template-boundary -->
 用户说“用某个角色/某某的图”时，用 `cast="名字"` 出图，**不要手拼 ID**。分组把同一角色的脸、身材、穿搭、场景按 `role`（pose/face/body/outfit/scene/style，闭集）分桶，`tags` 只给人检索、不进提示词；图序固定 `pose → face → body → outfit → scene → style`，姿势必须在 `<image1>`。
+
+**唯一例外：成员不合规时 cast 不够用，必须手拼。** `cast` 只展分组里存的静态 ID，**不能给素材做背书**——分组里躺着带界面叠加层的截图，不因为它在分组里就变合规。若某成员按 `qwen-image-refs` 的硬门禁被裁剪并 `qwen_image_import` 换了新 ID，新 ID 不在分组里，cast 展不出来，此时按 `resolve` 的顺序改用 `source_image_ids=[POSE_ID, 新脸ID, BODY_ID]` 手拼，`<imageN>` 自己数对。裁剪前**不要**先出一张看看。判定与写法见 `qwen-image-cast` 的「分组素材不合规怎么办」节。
 
 **不要把具体的身形/衣着/姿势描述写进分组模板**：分组只负责“取哪几张图 + 用什么句式框住它们”，具体内容由 agent 每次读图后现写进 `prompt` 参数；prompt 里用 `{{face}}`/`{{body}}` 占位符，不写死 `<imageN>`。跨分组按角色拼要写 `cast="B:face"` + `extra="A:body|pose"`，直接 `cast=A extra=B` 会让 A 先占满每个角色。建组、改组、`resolve` 先看再生成、体检与面板操作等详解在 `qwen-image-cast`，**用到分组时先加载它**。
 
