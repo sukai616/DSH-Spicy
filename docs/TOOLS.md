@@ -1,6 +1,6 @@
 # 工具分工与边界
 
-共注册 15 个工具（含固定角色分组 `qwen_image_cast`），按「提交 / 查询 / 资源 / 图库 / 质量 / 连接 / 分组」分组。
+共注册 16 个工具（含固定角色分组 `qwen_image_cast`），按「提交 / 查询 / 资源 / 图库 / 质量 / 连接 / 分组」分组。
 先读这张表，再决定调用哪个，避免重复提交或把只读工具当提交工具。
 
 ## 提交
@@ -27,6 +27,7 @@
 | `qwen_image_import` | URL / 本机文件 / 对话附件 → 资源 ID；`kind=lora` 导入本机 `.safetensors`（≤2GB） | 单个；不生成 |
 | `qwen_image_import_many` | 1–20 个本机文件批量导入 | 同内容同 kind 复用 ID |
 | `qwen_image_resources` | 查 LoRA、已导入图片、原生编辑能力 | 不是图库检索；不返回像素 |
+| `qwen_image_inspect` | 把资源/任务/本机图片复制成可读副本，供 `read_image` 打开 | 只复制不改原图；不导入、不生成。`read_image` 报 private-Bot 访问错误时先用它，不要手工拼 `cp` |
 | `qwen_image_presets` | 保存/加载/导入导出整套参数 | 只存参数与资源指纹，不存 prompt 正文 |
 
 ## 图库与交付

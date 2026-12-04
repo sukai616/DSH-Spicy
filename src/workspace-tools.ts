@@ -9,6 +9,7 @@ import { readJob } from "./storage.js";
 import { draftDefaults, generationPayload, reuseDraft, type CreationDraft } from "./client/creation-draft.js";
 import { generationParameters } from "./generation-parameters.js";
 import { importImage } from "./image-import.js";
+import { inspectImage } from "./inspect-image.js";
 import type { ImageAttachmentRef } from "@deepseek-ai/dsh-attachment";
 
 // The agent and panel share the same preset store, resource validation and revision lock.
@@ -192,5 +193,20 @@ export function registerWorkspaceTools(ctx: Context, worker: Worker) {
       document_json: { type: "string", description: "import only: portable JSON from export, at most 1MiB. Contains resource fingerprints, not image/model binaries." },
     }, output,
     async execute(args) { return { result: JSON.stringify(await workspacePreset(worker, args)) }; },
+  }));
+  ctx.tools.register(defineTool({
+    name: "qwen_image_inspect",
+    description: "Copy one image into the current working directory so read_image can open it, and return the readable path. Use this instead of hand-writing mkdir/cp: read_image only admits the workspace and temp directories, so reading a library path directly returns a private-Bot access error that looks like a permissions problem but is only the sandbox blocking an out-of-tree path. Accepts an asset id (资源库), a job id (图库), or an absolute path. Returns the copy path, source path, byte size and pixel dimensions. Does not generate, import, or modify the original. If the copy cannot be written, report that instead of concluding the model cannot see images.",
+    timeoutMs: 60000,
+    parameters: {
+      id: { type: "string", description: "32-character asset id (resource library) or job id (gallery). Mutually exclusive with path." },
+      path: { type: "string", description: "Existing absolute or ~/ image path on the DSH host. Mutually exclusive with id." },
+      name: { type: "string", description: "Optional file name for the copy, e.g. face-douyin.png. Defaults to the source basename." },
+    }, output,
+    async execute(args) {
+      const config = resolveConfig(worker.transportConfig());
+      const result = await inspectImage({ id: args.id, path: args.path, name: args.name }, config.localMfluxDirectory);
+      return { result: JSON.stringify(result) };
+    },
   }));
 }

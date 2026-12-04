@@ -65,7 +65,7 @@
 
 ## 在会话里工作：优先使用官方注册工具
 
-启用后自动注册六个技能，无需复制技能目录：`qwen-image`（工具与参数的判断正本）、`qwen-image-refs`（读图、搜图、导入）、`qwen-image-cast`（固定角色分组）、`qwen-image-craft`（姿势/身形/ControlNet/评测）、`qwen-image-comic`（分格叙事/漫画序列）、`studio-model-setup`（安装部署）。除 `qwen-image` 外都是按需加载，核心规则仍在 `qwen-image`。`qwen-image-comic` 的一致性做法本机尚未验证，技能里已逐条标注为「未验证/推断」，按技能标注执行即可；需要补实测时见仓库中的维护者手册（不随包分发）。工作流的完整参数说明见 [skills/qwen-image/SKILL.md](skills/qwen-image/SKILL.md)。共注册 15 个工具，分组与边界见 [docs/TOOLS.md](docs/TOOLS.md)；下面是出图最常用的六个：
+启用后自动注册六个技能，无需复制技能目录：`qwen-image`（工具与参数的判断正本）、`qwen-image-refs`（读图、搜图、导入）、`qwen-image-cast`（固定角色分组）、`qwen-image-craft`（姿势/身形/ControlNet/评测）、`qwen-image-comic`（分格叙事/漫画序列）、`studio-model-setup`（安装部署）。除 `qwen-image` 外都是按需加载，核心规则仍在 `qwen-image`。`qwen-image-comic` 的一致性做法本机尚未验证，技能里已逐条标注为「未验证/推断」，按技能标注执行即可；需要补实测时见仓库中的维护者手册（不随包分发）。工作流的完整参数说明见 [skills/qwen-image/SKILL.md](skills/qwen-image/SKILL.md)。共注册 16 个工具，分组与边界见 [docs/TOOLS.md](docs/TOOLS.md)；下面是出图最常用的六个：
 
 1. `qwen_image_connection`：读取运行位置和空闲时间；用户要求时实时切换。生成中不切换，不擅自跨后端重试。
 2. `qwen_image_resources`：查询真实 LoRA、输入图片和 `reference_edit.supported`。不要猜路径/资源 ID。

@@ -1,6 +1,6 @@
 ---
 name: studio-model-setup
-description: Install and migrate DSH-Spicy (dsh-qwen-mlx-studio fork) in DSH and provision the Qwen Image 2.1 Turbo checkpoint on a local Apple Silicon Mac, or a local/remote NVIDIA GPU.
+description: 安装与迁移 DSH-Spicy（dsh-qwen-mlx-studio 分叉）插件，并在 Apple Silicon Mac 本机或 NVIDIA GPU（本机/远程）上准备 Qwen Image 2.1 Turbo 权重、Python 环境与连接配置。
 whenToUse: 安装或升级创作插件、准备图像模型、配置 GPU 或 SSH、排查模型缺失及首次运行时使用。
 ---
 

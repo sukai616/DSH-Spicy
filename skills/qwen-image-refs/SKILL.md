@@ -29,25 +29,19 @@ whenToUse: 任何需要“看一张图”的时候都加载：用户给了参考
 
 `qwen_image_cast(action="resolve")` 会返回每张图的 `kind`、`width`×`height`、`tags`，但**不会告诉你画面里有什么**——尺寸和用途标签替代不了读图。
 
-**怎么读图（不要说自己看不见）**——通用做法，不绑定任何固定路径：
+**怎么读图：调 `qwen_image_inspect`，不要自己拼 mkdir/cp。**
 
-1. **定位资源目录**。素材在 `<localMfluxDirectory>/assets/images/<assetId>/image.png`，历史任务输出在 `<localMfluxDirectory>/images/<任务ID>/image.png`。`localMfluxDirectory` 取真实生效值——`qwen_image_resources` 或设置页显示的值，**不要假定是 `~/.dsh/qwen-studio`**（用户可改到任意位置）。
-2. **复制到当前会话可读的位置**。在本宿主上观察到，`read_image` 只能读「当前工作区」与「临时目录」，其余路径（包括默认图库）会被拦；不同宿主或权限设置下可能不同，以实际报错为准。所以复制到二者之一——优先当前工作区下的临时子目录，或系统临时目录；目录不存在就建，建不了就换另一个。
-3. **读复制品**，不要读原路径。
-
-命令示意（变量按实际取值，不要照抄默认值）：
-
-```bash
-# 库目录取真实值；临时区 pwd 下建（已在当前工作区内，必然可读）
-LIB=$(... 从 qwen_image_resources 或设置页取到的 localMfluxDirectory ...)
-TMP="$PWD/.refs-cache"; mkdir -p "$TMP"
-cp "$LIB/assets/images/$ASSET_ID/image.png" "$TMP/$ROLE.png"
-# 然后对 "$TMP/$ROLE.png" 调用 read_image
+```js
+qwen_image_inspect(id="<资源ID 或 任务ID>")   // 或 path="/本机/图片/路径.png"
+// → { copy: "/可读/副本.png", source, bytes, width, height, note }
+// 然后对 copy 调用 read_image
 ```
 
-**为什么**：直读图库路径时，`read_image` 会返回一个**看起来像权限/私有 Bot 的错误**（形如 `xx is a private Bot, and other Bots cannot reach its files`）。那不是图坏了，也不是你没有视觉能力——**是沙箱拦了越界路径**。同一张图复制到可读位置后能正常打开。
+它把「定位 → 复制到可读位置 → 返回尺寸」一次做完，工作区不可写时自动退到系统临时目录。
 
-所以：**看到这类报错先换位置重试，不要下结论说"我看不了图"**。若两个位置都不可写，再如实告知用户需要图片副本。
+**为什么需要这一步**：`read_image` 只放行「当前工作区」与「临时目录」。直读图库路径会返回形如 `xx is a private Bot, and other Bots cannot reach its files` 的报错——那不是图坏了，也不是你没有视觉能力，**是沙箱拦了越界路径**。
+
+**看到这个报错时直接调 `qwen_image_inspect` 重试，不要下结论说“我看不了图”，也不要手工设计复制流程。** 工具也报错时（例如 ID 不存在），按它给出的提示处理，再如实告知用户。
 
 **读图后必须写「这张图里实际是什么」，不能写「这类图通常是什么」**。
 

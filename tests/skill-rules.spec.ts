@@ -12,7 +12,7 @@ const rules: Record<string, { skill: string; tokens: string[] }> = {
   "tool-presence": { skill: "qwen-image", tokens: ["会话创建时固定", "api/qwen-studio/state", "需新建会话", "降级链路"] },
   "no-silent-reroute": { skill: "qwen-image", tokens: ["不要**静默**改跑脚本", "image_mode"] },
   "pose-text-matches-skeleton": { skill: "qwen-image", tokens: ["<image1>", "骨架"] },
-  "read-images": { skill: "qwen-image", tokens: ["private Bot", "read_image", "先复制", "danger-full-access", "qwen-image-refs", "does not declare image input", "不要自行断言"] },
+  "read-images": { skill: "qwen-image", tokens: ["private Bot", "read_image", "qwen_image_inspect", "danger-full-access", "qwen-image-refs", "does not declare image input", "不要自行断言"] },
   "import-flow": { skill: "qwen-image", tokens: ["qwen_image_import", "reference_edit.supported", "qwen-image-refs"] },
   // 单图走单数参数；2–8 只约束复数参数，别让"凑不够 2 张"变成放弃参考
   "single-vs-multi-reference": { skill: "qwen-image", tokens: ["source_image_id`（单数", "source_image_ids`（复数", "不是参考图的门槛"] },
