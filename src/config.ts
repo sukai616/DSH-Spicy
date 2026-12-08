@@ -13,6 +13,8 @@ export interface Config {
   remoteApiKey?: string;
   remoteSshHost?: string;
   remoteSshPort?: number;
+  /** 生图前确认：off 直接出图；advanced 用到 LoRA/结构控制/局部重绘等时先确认；always 每次确认。 */
+  agentConfirm?: "off" | "advanced" | "always";
 }
 export const Config = z.object({
   localMfluxDirectory: z.string().default("").volatile(),
@@ -28,4 +30,5 @@ export const Config = z.object({
   remoteApiKey: z.string().default("").role("secret").volatile(),
   remoteSshHost: z.string().default("").volatile(),
   remoteSshPort: z.number().default(19488).volatile(),
+  agentConfirm: z.union(["off", "advanced", "always"]).default("advanced").volatile(),
 });

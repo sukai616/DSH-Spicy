@@ -8,6 +8,7 @@ import { generationParameters } from "./generation-parameters.js";
 import { generationPayload, newJobId, validateGeneration, type GenerationArgs } from "./generation-request.js";
 import { expandCastArgs, loadCastCatalog } from "./cast.js";
 import { resolveConfig } from "./resolved-config.js";
+import { requireGate } from "./confirm-gate.js";
 
 const output = {
   schema: {
@@ -63,6 +64,7 @@ export function registerBatchTool(ctx: Context, worker: Worker) {
     async execute({ jobs }, exec) {
       if (!Array.isArray(jobs) || !jobs.length || jobs.length > MAX_JOBS)
         throw Error(`jobs 需要 1–${MAX_JOBS} 个独立任务`);
+      await requireGate(worker, "qwen_image_batch", { jobs }, String(exec.callId));
       // 不再等待空位：服务端接收即入队（单 worker 串行执行），这里只负责把任务提交完。
       // deadline 只用于确认「任务已被服务端记录」的短暂轮询，与单张耗时无关。
       const dir = worker.directory(), deadline = Date.now() + jobs.length * 60 * 1000;

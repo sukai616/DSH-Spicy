@@ -33,6 +33,10 @@ import {
 import { bundledSkill } from "./skill.js";
 import { sshOptions } from "./remote-lifecycle.js";
 import { registerConnectionTool, type ConnectionSettings } from "./connection-tools.js";
+import { registerConfirmGate } from "./confirm-gate.js";
+import { readPanelDraft, writePanelDraft } from "./panel-draft.js";
+import { cancelPlan, confirmPlan, getPlan } from "./plans.js";
+import { confirmFromPanel, publicPlan, sendPlanToPanel } from "./plan-tool.js";
 
 export { Config };
 export const name = "qwen-mlx-studio";
@@ -72,6 +76,7 @@ export function apply(ctx: Context, config: Config = {}) {
   })();
   ctx.effect(() => () => { updater?.stop(); closeGalleryIndexes(); }, "qwen-studio updates and gallery index");
   registerTools(ctx, worker);
+  registerConfirmGate(ctx, worker);
   (ctx.inject as unknown as (services: string[], callback: (owner: Context) => void) => void)(["settings"], (owner) => {
     registerConnectionTool(owner, worker, owner.get("settings") as ConnectionSettings);
   });
@@ -103,6 +108,8 @@ export function apply(ctx: Context, config: Config = {}) {
     "resources",
     "presets",
     "cast",
+    "panel-draft",
+    "plan",
   ])
     ctx.effect(
       () =>
@@ -194,6 +201,41 @@ export function apply(ctx: Context, config: Config = {}) {
                 }
               }
 
+              if (route === "panel-draft") {
+                // 面板草稿镜像到插件后端，Agent 才能「按面板当前设置出图」，
+                // 也才能把方案送回面板让用户调整。
+                if (req.method === "GET") return json(200, (await readPanelDraft(dir)) ?? { revision: 0, draft: null });
+                if (req.method === "POST") {
+                  const data = await body(req, 1024 * 1024);
+                  return json(200, await writePanelDraft(dir, data.draft, {
+                    from: "panel",
+                    ...(data.clear_pending === true ? { pendingPlan: null } : {}),
+                  }));
+                }
+              }
+              if (route === "plan") {
+                // 只有用户界面（对话里的方案卡片、高级设置面板）调用这里来确认方案。
+                if (req.method === "GET") {
+                  const id = new URL(req.url ?? "", "http://localhost").searchParams.get("id");
+                  const plan = await getPlan(dir, id);
+                  if (!plan) throw Error("方案不存在或已过期");
+                  return json(200, publicPlan(plan));
+                }
+                if (req.method === "POST") {
+                  const data = await body(req, 1024 * 1024);
+                  if (data.action === "confirm" && data.from === "panel")
+                    return json(200, publicPlan(await confirmFromPanel(worker, data.id, data.option, data.draft)));
+                  if (data.action === "confirm")
+                    return json(200, publicPlan(await confirmPlan(dir, data.id, data.option, "card")));
+                  if (data.action === "cancel") return json(200, publicPlan(await cancelPlan(dir, data.id)));
+                  if (data.action === "to_panel") {
+                    const plan = await getPlan(dir, data.id);
+                    if (!plan) throw Error("方案不存在或已过期");
+                    return json(200, { ...(await sendPlanToPanel(worker, plan, data.option)), plan_id: plan.id });
+                  }
+                  throw Error("方案操作无效");
+                }
+              }
               if (route === "cast") {
                 const effective = resolveConfig(current());
                 if (req.method === "GET") {

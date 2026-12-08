@@ -101,7 +101,7 @@ test("generation forwards advanced parameters into the same durable queue and re
     await writeFile(join(dir, "images", value.id, "image.png"), "mock");
   });
   registerTools({ tools: { register: (tool: any) => definitions.push(tool) }, attachments: { saveImage: async () => attachment } } as any,
-    { directory: () => dir, post } as any);
+    { directory: () => dir, post, transportConfig: () => ({ agentConfirm: "off" }) } as any);
   const tool = definitions.find(t => t.name === "qwen_generate_image");
   const args = { prompt: "A tree", width: 512, height: 512, steps: 4, source_image_id: "b".repeat(32), mask_image_id: "c".repeat(32), controlnet_image_id: "d".repeat(32), controlnet_strength: .8, lora_paths: ["/models/style.safetensors"], lora_scales: [.8] };
   try {
@@ -118,7 +118,7 @@ test("a rejected or unconfirmed submission returns its task ID for recovery inst
   const dir = await mkdtemp(join(tmpdir(), "qwen-tool-error-")), definitions: any[] = [];
   const post = vi.fn(async () => { throw Error("connection interrupted"); });
   registerTools({ tools: { register: (tool: any) => definitions.push(tool) }, attachments: {} } as any,
-    { directory: () => dir, post } as any);
+    { directory: () => dir, post, transportConfig: () => ({ agentConfirm: "off" }) } as any);
   try {
     await expect(definitions.find(t => t.name === "qwen_generate_image").execute({ prompt: "A tree" }, { callId: "qa", signal: new AbortController().signal }))
       .rejects.toThrow(/任务 [a-f0-9]{32}.*qwen_image_status/);
