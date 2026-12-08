@@ -74,3 +74,7 @@ whenToUse: 用户要保存或加载预设、挑 LoRA 与蒙版、跑批量、查
 ## LoRA 说明文件
 
 说明是 `.safetensors` 旁的同名 `.json`（三个 LoRA 目录都读），格式见 [docs/LORA-METADATA.md](../../docs/LORA-METADATA.md)。补说明用 `qwen_image_plan(action="lora_notes")`，只写用户告诉你的或模型卡写明的内容，没把握的字段留空，不要凭文件名编用途或权重。说明只影响推荐和方案警告，不会自动替用户选 LoRA。
+
+## 多图参考的本机存储
+
+`source_image_ids[0]` 存为 `reference.png`，其余为 `reference_1.png`…`reference_N.png`，加载时全部作为 `image_paths` 传给 `QwenImage21Edit`，不会偷偷退化成单图。创作页与预设已支持多图：第一张是主图，其余作为附加参考；导出预设会清空本机 ID，导入时按资源指纹重挂。

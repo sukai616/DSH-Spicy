@@ -1,6 +1,6 @@
 ---
 name: qwen-image
-description: DSH 图像工作区，生图优先用 qwen_generate_image（本机 Apple Silicon MLX 默认是 Turbo 8 步权重），同步对话进度与图库；用 qwen_image_import 导入网址/本机文件/对话参考图，qwen_image_resources 查资源，qwen_image_plan 给出带 LoRA/结构控制/局部重绘的生图方案并等用户确认，qwen_image_presets 管整套预设，qwen_image_connection 切换本机/远程，qwen_image_cast 管固定角色分组，qwen_image_inspect 把资源/任务图片转成可读副本供读图，qwen_image_batch/jobs/cancel/gallery/export/score/reroll 管批量、队列与检索。原生参考编辑用 reference_mode=edit，多图用 source_image_ids。image_mode=turbo 只用于远程网关。不要用独立脚本代替这些工具出图。
+description: DSH 图像工作区（本机 Apple Silicon MLX 为 Turbo 8 步）。出图用 qwen_generate_image；高级设置先 qwen_image_plan 出方案等用户确认；导入用 qwen_image_import，读图用 qwen_image_inspect，资源/预设/连接/分组/批量/队列/图库/评分用对应 qwen_image_* 工具。原生编辑 reference_mode=edit，多图 source_image_ids；image_mode 只用于远程网关。不要用独立脚本代替这些工具出图。
 whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成海报、改成某风格、换背景、换装、指定姿势等）时加载并**直接出图**（纯文生图直接出；要用 LoRA、结构控制、局部重绘等高级设置时先用 qwen_image_plan 推荐方案、等用户确认），参数只从插件真实资源与官方预设里选；也用于询问“该用哪条出图路线/这个插件怎么用”、导入参考图或 LoRA、局部重绘、保存或加载图像预设、切换本机/远程、批量提交、查队列/取消任务、检索图库、导出任务文件、查询资源或已有结果。只有用户明确只要提示词文字、只讨论方案、或只想检索已有图片时不生成。
 ---
 
@@ -213,15 +213,7 @@ whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成
 
 ## 查询与取回：qwen_image_status
 
-收到提交回执或错误里的任务 ID 后，需要查进度、恢复结果或用户问“画好了吗/图在哪”时，调用 `qwen_image_status(id)`。它只读取任务；完成时直接返回同一张图的附件，不启动模型、不重新生成、不搜索文件。
-
-- 任务仍在排队/加载/生成/保存：报告工具返回的状态，让现有进度卡片继续更新。不要紧密循环轮询，也不再提交同一请求。
-- 任务已完成：直接展示返回图片；恢复结果不会创建第二张图库作品。
-- 任务失败或已取消：说明具体错误；更正参数或明确重试前不自动再生一张。
-- 任务不存在或已在回收站：说明状态，让用户在图库中核对；不要自行新建目录、改 job.json 或把独立脚本产物冒充原任务。
-- 等待超时、网络中断或取消等待不等于取消后台生成。先查询已接受任务，避免重复开跑。
-
-若一次变体没有达到画风要求，不用几乎相同参数连续抽卡、臆断“提示词未传”或自行升级调参。最多做一次有依据的调整；需要改模式或超出用户明确参数时先说明。只有核对任务请求、工作流条件连接与对照结果后才能判定接口缺陷。
+超时、切页或用户问“画好了吗/图在哪”时，用 `qwen_image_status(id)` 取回原任务：只读，完成即返回同一张图的附件，不启动模型、不重新生成。排队/生成中只报告状态，不紧密轮询、不重复提交；失败或取消说明具体错误，更正前不自动再生；不存在或在回收站让用户在图库核对，不改 job.json、不拿独立脚本产物冒充。**等待超时不等于取消后台生成**，先查已接受的任务。变体没达到要求时最多做一次有依据的调整，不用相同参数连续抽卡。
 
 ## 默认路线：先文生图，再参考图
 
@@ -249,8 +241,6 @@ Qwen 2.1 原生支持多图编辑，**本机与配套远程网关都可用**。
 **引用格式**：mflux 会按顺序给每张图自动加 `<image1>`…`<imageN>` 前缀 token。必须写带尖括号、**不带空格**的 `<image1>`；写成 `image 1` 只是普通文字，多图时容易指错。
 
 不要同时传 `source_image_id`、`change_strength`、`mask_image_id` 或 `controlnet_image_id`——`edit` 与结构控制/蒙版从参数层就互斥；想控姿势请把姿势图作为多图之一喂进来，不要在 edit 上叠加 ControlNet。
-
-**本机实现**：`source_image_ids[0]` 存为 `reference.png`，其余为 `reference_1.png`…`reference_N.png`，加载时全部作为 `image_paths` 传给 `QwenImage21Edit`，不会偷偷退化成单图。创作页与预设已支持多图：第一张是主图，其余作为附加参考；导出预设会清空本机 ID，导入时按资源指纹重挂。
 
 通用多图操作示例见 [多图编辑](../../docs/recipes/garment-swap-v1.md)。不同参考图可能互相影响；先明确每张图负责的主体、物品或风格，并检查输出，不承诺固定成功率。参考图宽高比不同时可能中心裁切，注意边缘内容。
 
