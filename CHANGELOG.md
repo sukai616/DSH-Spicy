@@ -7,6 +7,7 @@
 - LoRA 说明文件：所有 LoRA 目录都读同名 `.json`（用途、触发词、推荐权重、验证模式、互斥/冲突），见 docs/LORA-METADATA.md；`qwen_image_resources` 返回 `meta` 与内置组合 `lora_combos`。
 - `qwen_image_import(kind="lora")` 支持 Hugging Face / hf-mirror / Civitai / ModelScope 的文件地址（下载前弹确认、最大 2GB、30 分钟），可带 `notes` 写入说明；导入时按层名拒绝旧版 Qwen-Image、Flux、SD 的 LoRA，重复导入保留已写的说明。
 - `qwen_image_plan` 新增 `lora_notes`，`resources` 附带运行环境（本机/远程、原生编辑、尺寸档、耗时、限制）；技能改为“查资源 → 必要时网页搜索更好的 LoRA → 提方案 → 确认 → 生成”。
+- 技能梳理：`qwen-image` 开头加「主流程」六步（弄清需求 → 一次查环境与库 → 选路线 → 判断是否上网找 → 出图或提方案 → 迭代）；写明什么情况才上网搜、最多几次、核对哪四项；意图表补上库里已有但没进表的 LoRA（Lenovo/NiceAsians/NiceGirls、自然曝光、Next-Scene、角色设定图，均标未实测）；表外需求可按 LoRA 说明挑选并标“未实测，先快稿”，不再一律禁止；删掉与参数表重复的负向词段，把安装维护与 Windows 排错移到 `studio-model-setup`，后者补「LoRA 资源库」说明；`qwen-image-comic` 写明 next-scene 只用于无角色的场景推进格。
 - 高级设置草稿镜像到 `state/panel-draft.json`：Agent 可读取面板当前设置（`from_panel`），也可把方案送进面板调整（`to_panel`），面板「确认方案并完成」即确认。
 
 ## 4.0.0 — 2026-12-03
