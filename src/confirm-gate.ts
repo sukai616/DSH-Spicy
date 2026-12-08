@@ -114,6 +114,17 @@ export async function requireGate(worker: Worker, tool: string, args: Record<str
   );
 }
 
+/** The session's effective approval policy, or undefined when the host does not expose it. */
+function approvalPolicy(ctx: Context, exec: { agent?: { session?: unknown } }): string | undefined {
+  try {
+    const approval = (ctx as any).get?.("approval") as { effectivePolicy?(session: unknown): string } | undefined;
+    const session = exec.agent?.session;
+    return session === undefined ? undefined : approval?.effectivePolicy?.(session);
+  } catch {
+    return undefined;
+  }
+}
+
 export function registerConfirmGate(ctx: Context, worker: Worker) {
   ctx.on("tools/pre-execute", async (exec, next) => {
     if (!GATED_TOOLS.has(exec.name)) return next();
@@ -128,6 +139,9 @@ export function registerConfirmGate(ctx: Context, worker: Worker) {
     }
     remember(String(exec.callId));
     if (!decision.ask) return downstream;
+    // 会话审批策略为 never（如 danger-full-access 预设）时，宿主不弹框、直接把 ask 判成 rejected。
+    // 用户已选择完全放行，这里就不再请求确认。
+    if (approvalPolicy(ctx, exec) === "never") return downstream;
     return {
       kind: "ask" as const,
       // 宿主没有审批通道时，这句话会原样作为拒绝原因返回给 agent，所以要写成可执行的下一步。
