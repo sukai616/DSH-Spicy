@@ -9,7 +9,7 @@ whenToUse: 用户要求指定姿势或相机角度、控制身形与腰臀腿比
 > 工具调用、本机 Turbo 参数真值、意图表和 LoRA 组合以 `qwen-image` 技能为准，本文只补**怎么写提示词、怎么选姿势路线**。命令骨架与实测数据在 [`docs/recipes/workflow-routing-v1.md`](../../docs/recipes/workflow-routing-v1.md)。
 > 下文的数字（身份分、强度、耗时）都是作者在 M3 / 24GB 上的实测，换素材和换硬件只作起点；没标“实测”的是推断。
 > **术语**：CN = ControlNet；“本机”指本机 MLX 模式（`mode=local`），定义见 `qwen-image`。
-> **适用范围**：「身形与比例提示词」一节是按成年女性的人体轮廓写的（hips / waist / seat 等词），其他体型或对象没有实测，不要套用，按“参考图读到什么写什么”处理。`East Asian features` 之类的具体五官词只是示例，按素材替换。
+> **适用范围**：「身形与比例提示词」一节只在成年女性全身像上实测过，其他对象按“参考图读到什么写什么”处理。`East Asian features` 之类的具体五官词只是示例，按素材替换。
 
 ## 本地辅助脚本（不在插件包内）
 
@@ -17,86 +17,19 @@ whenToUse: 用户要求指定姿势或相机角度、控制身形与腰臀腿比
 
 ## 身形与比例提示词
 
-身形不要靠形容词堆（`curvy`、`full`、`slim`），要用**比例关系**锚定。这里是速查；更完整的推导在作者个人笔记的 SOP 里，**不在本仓库和插件包内，Agent 不要去找也不要引用**。
+**默认不写胯、不写臀腿比例。** 2026-12-08 同 seed 快稿 A/B（9:16 384×704）：不写身形时胯最宽点在身高 0.48 处（正常）；加旧版或「空间参照」新版胯部描述，最宽点都掉到 0.53，大腿显粗，新版还把腰收成沙漏（胯/腰 1.98）。机位（平视）与 turbo8 / anything2real LoRA 对胯位无明显影响。结论：**主动描述胯部本身就是“胯低腿粗”的成因**。
 
-**四层锚点，缺一层就出问题**：
-
-```
-① short torso with long legs — legs take up more than half her standing height
-② the widest point of her hips peaks immediately below the waist, then narrows
-   toward the knee
-③ the waist is full and soft rather than narrow, about 40 percent of the hip width
-④ its fullness continues smoothly into the thighs rather than stopping abruptly,
-   so the lower body reads as one continuous shape
-```
-
-> **使用提醒**：这四层是几轮迭代叠出来的检查清单，不是可整段粘贴的模板。第②层里的 `immediately below the waist` 已被下文证明会漂移，胯位以下文「胯位用空间参照」为准；`docs/recipes/workflow-routing-v1.md` 的「已证伪」表也记录过“完整四层锚点整套堆叠恶化胯位”。要用就逐层取需要的，并核对输出，不要一次全写。
-
-**第 ③ 层最容易写反**：`narrow waist` + 比值 0.63 会把腰压成细瓶颈，与饱满的臀并列就是网红漏斗型——这正是“腰和臀不协调”的来源。参考图实测腰臀比是 **0.42**（不是 0.63），腰约占臀宽 40%。模型对 `narrow` 是强执行的，写窄就真窄；要协调，腰就不能是全身最细的点。补否面约束：
+**身形只写一句软描述**（与 `ROLE_TEMPLATE.body` 一致，有身形参考图时由 cast 自动注入；没有参考图时可单独用前两句）：
 
 ```
-with no pinch or cinch at any point
-so waist to hip is a gentle continuous slope rather than a sharp hourglass break
+Soft but not slim, soft but not heavy. Flat clean stomach, NO rounded belly, NO bloating.
 ```
 
-第 ④ 层最容易漏。它是“臀部臃肿但其他地方太骨感”的唯一成因——模型把臀和腿当两个独立部件渲染。
+**禁用词（任何场景都不要写）**：`thick thighs`、`wide hips` / `wide rounded hips`、`curvy`、`hourglass`、`narrow waist` / `wasp waist`、`below the hip`、`immediately below the waist`、`hip bone ... below the waistline`、`wide rather than tall`、`very round full seat`、`soft rounded belly` / `slight pooch`（孕肚）、`slim thighs` / `slim overall`（腿细成棍），以及任何腰臀比数字。
 
-**体量双向**：只写 anti-wasp 会塌成偏瘦；只堆 soft belly 会出孕肚/ bloating。以下反差锚点（与 `ROLE_TEMPLATE.body` 一致）是本机针对身形漂移实测有效的**特例**；日常背景/UI 干扰仍遵守 `qwen-image` 与 `qwen-image-refs` 的正面表述原则，不要把 `NO ...` 泛用到场景排除：
+用户明确要求某种身形（更丰满、更翘等）时，**只加一个短语并同 seed 对照**，不要叠多句锚点；胯位变低就删掉。
 
-```
-FIGURE — copy <image2> proportions literally: soft but not slim, soft but not heavy.
-Flat clean stomach, NO rounded belly, NO bloating, NO pregnancy curve, NO soft pooch.
-Softly defined waist NOT pinched NOT wasp NO sharp hourglass — waist nearly continuous with hip.
-Do NOT slim her below <image2>. Do NOT invent plus-size silhouette.
-```
-
-**永久禁用词**：`soft rounded belly` / `slight pooch`（会出孕肚）；单独的硬数字腰臀锚点（会出夸大沙漏）。
-
-**三个反面词**：`slim overall`/`slim thighs`（腿细成棍）、单独的 `very round full seat`（只给体积不给位置）、无高度约束的 `wide rounded hips`（宽度向下铺）。要“健康有肉”用：
-
-```
-not skinny and not bony + soft rounded shoulders and upper arms with visible
-flesh + full firm thighs with real thickness + calves with a natural curve
-```
-
-**“翘”必须三句一起给**，抽象词 `upper-glute shelf` 单独用无效：
-
-```
-the seat projects clearly backward behind the line of her lower back
-a visible shelf at the top of the glutes
-a distinct crease where the seat meets the back of the thigh
-```
-
-**“胯圆”不是加宽，是消除 hip dips**：`smooth continuous hip curve with no hip dips — the sides rounded and filled`。
-
-**裤型阶梯**：`tight skinny`（最显形）＞ `slim straight`（自然）＞ `wide-leg`（曲线被吞）。
-
-要宽松又显形，**必须写清"从哪里开始放宽"**——泛泛的对冲句无效（实测证伪）：
-
-```
-✅ the denim sits close at the waist and follows the seat closely, then releases
-   below the hip into a loose wide leg
-   ... rather than covering them
-
-❌ relaxed and roomy through the thigh, yet the denim still follows the hip line
-```
-
-`roomy through the thigh` 会从大腿就放宽，臀被布料盖住；`releases below the hip` 才是真实宽松牛仔的剪裁（腰臀贴合 → 髋下放开）。最后一句 `rather than covering them` 是必需的，它直接禁止遮住臀胯。
-
-**胯位用空间参照，不用方位词**：`immediately below the waist` / `below the hip` 都会漂移（后者实测最差，最宽点掉到大腿中段）。用 `reaching full width at the hip bone about one hand's width below the waistline`，并配“匀速展开”`widens steadily and smoothly with no pinch or cinch at any point`。
-
-**「最宽点在哪」和「座部多长」是两个独立维度，只写前者会让座部纵向拉长**（同 seed 实测，数据见 workflow-routing 的失败模式表）。只写 `widest point sits high, right under the waistband`，模型会把最宽点抬到位、却把座部从腰头往下拉成一条长条，观感是「臀部很长 + 大腿显粗」。必须**同时给纵向长度**，用横向/纵向对偶或「无下垂」直接禁掉：
-
-```
-✅ Her seat is short and compact vertically, no long drop, just a round wide
-   curve right under the waistband
-✅ Her hips read as wide rather than tall: the curve is broad side to side and
-   short top to bottom, no elongation down the back of the thigh
-✅ short vertical seat depth, bottom line high
-❌ the widest point of her hips sits high   （只给位置，座部照样拉长）
-```
-
-三句实测均有效，`wide rather than tall` 的横向最舒展；同一提示词出 3 张里 3 张纵向都缩短。反面词 `very round full seat` 只给体积不给位置，和「只给位置不给长度」是同一类错误的两个方向，要一起避开。
+**裤型**：`tight skinny`（最显形）＞ `slim straight`（自然）＞ `wide-leg`（曲线被吞）。不要写 `roomy through the thigh`（从大腿放宽、显腿粗）。
 
 **视角**：侧面/斜侧 45–60° 才看得出翘；正后方只看得到宽度，**拍翘不要用正后方**。
 
