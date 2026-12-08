@@ -76,7 +76,7 @@
 
 带 LoRA、结构控制、局部重绘等高级设置时，先用 `qwen_image_plan` 推荐方案、等用户在方案卡片或高级设置里确认，再用 `qwen_generate_image(plan_id)` 出图（见 [qwen-image](skills/qwen-image/SKILL.md)「方案与确认」）。
 
-其余工具：`qwen_image_plan`、`qwen_image_batch`、`qwen_image_jobs`、`qwen_image_cancel`、`qwen_image_gallery`、`qwen_image_import_many`、`qwen_image_export`、`qwen_image_score`、`qwen_image_reroll`、`qwen_image_cast`（固定角色分组）。
+其余工具：`qwen_image_plan`、`qwen_image_batch`、`qwen_image_jobs`、`qwen_image_cancel`、`qwen_image_gallery`、`qwen_image_import_many`、`qwen_image_export`、`qwen_image_score`、`qwen_image_reroll`、`qwen_image_cast`（固定角色分组）、`qwen_image_inspect`（把资源/任务图片复制成 `read_image` 可读副本，读图前必用）。
 
 参数规则（本机 Turbo）：默认尺寸 3:4 中档 896×1216；步数 8；guidance 只能是 1；**不接受负向词**，请求会在提交时被拒绝，要避免的元素改写成正面描述；不传 `image_mode`（它只用于远程网关）。远程质量档才可使用负向词与大于 1 的 guidance，此时只传负向词会把 guidance 自动抬到 2.5。
 

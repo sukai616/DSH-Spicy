@@ -1,6 +1,6 @@
 ---
 name: qwen-image
-description: DSH 图像工作区，生图优先用 qwen_generate_image（本机 Apple Silicon MLX 默认是 Turbo 8 步权重），同步对话进度与图库；用 qwen_image_import 导入网址/本机文件/对话参考图，qwen_image_resources 查资源，qwen_image_plan 给出带 LoRA/结构控制/局部重绘的生图方案并等用户确认，qwen_image_presets 管整套预设，qwen_image_connection 切换本机/远程，qwen_image_cast 管固定角色分组，qwen_image_batch/jobs/cancel/gallery/export/score/reroll 管批量、队列与检索。原生参考编辑用 reference_mode=edit，多图用 source_image_ids。image_mode=turbo 只用于远程网关。不要用独立脚本代替这些工具出图。
+description: DSH 图像工作区，生图优先用 qwen_generate_image（本机 Apple Silicon MLX 默认是 Turbo 8 步权重），同步对话进度与图库；用 qwen_image_import 导入网址/本机文件/对话参考图，qwen_image_resources 查资源，qwen_image_plan 给出带 LoRA/结构控制/局部重绘的生图方案并等用户确认，qwen_image_presets 管整套预设，qwen_image_connection 切换本机/远程，qwen_image_cast 管固定角色分组，qwen_image_inspect 把资源/任务图片转成可读副本供读图，qwen_image_batch/jobs/cancel/gallery/export/score/reroll 管批量、队列与检索。原生参考编辑用 reference_mode=edit，多图用 source_image_ids。image_mode=turbo 只用于远程网关。不要用独立脚本代替这些工具出图。
 whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成海报、改成某风格、换背景、换装、指定姿势等）时加载并**直接出图**（纯文生图直接出；要用 LoRA、结构控制、局部重绘等高级设置时先用 qwen_image_plan 推荐方案、等用户确认），参数只从插件真实资源与官方预设里选；也用于询问“该用哪条出图路线/这个插件怎么用”、导入参考图或 LoRA、局部重绘、保存或加载图像预设、切换本机/远程、批量提交、查队列/取消任务、检索图库、导出任务文件、查询资源或已有结果。只有用户明确只要提示词文字、只讨论方案、或只想检索已有图片时不生成。
 ---
 
