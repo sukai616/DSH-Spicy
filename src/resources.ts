@@ -4,6 +4,7 @@ import { createReadStream } from "node:fs";
 import { join, basename, extname, relative, isAbsolute } from "node:path";
 import { loraRoots, type EffectiveConfig } from "./resolved-config.js";
 import { readJobs, imagePath } from "./storage.js";
+import { documented, readLoraMeta, type LoraMeta } from "./lora-meta.js";
 export interface Resource {
   id: string;
   kind: "lora" | "source" | "control" | "mask" | "image";
@@ -15,6 +16,10 @@ export interface Resource {
   origin: "imported" | "default" | "custom" | "gallery";
   path?: string;
   fingerprint?: string;
+  /** LoRA only: sidecar notes from `<name>.json` (purpose, trigger words, weights…). */
+  meta?: LoraMeta;
+  /** LoRA only: false when no sidecar says what it is for. */
+  documented?: boolean;
 }
 export interface ResourceCatalog {
   items: Resource[];
@@ -67,22 +72,19 @@ export async function listResources(
           if (!info.isFile()) continue;
           seen.add(file);
           let title = name;
-          if (index === 0)
-            try {
-              const meta = JSON.parse(
-                await readFile(
-                  join(canonicalRoot, name.replace(/\.safetensors$/i, ".json")),
-                  "utf8",
-                ),
-              );
-              if (typeof meta.name === "string") title = meta.name;
-            } catch {}
+          // Every LoRA root may carry `<name>.json` notes; imported LoRAs also
+          // keep their display name there.
+          const notes = await readLoraMeta(join(canonicalRoot, name));
+          if (notes.error) warnings.push(notes.error);
+          if (notes.meta.name) title = notes.meta.name;
           items.push({
             id: "lora-" + createHash("sha256").update(file).digest("hex"),
             kind: "lora",
             name: title,
             bytes: info.size,
             path: file,
+            meta: notes.meta,
+            documented: documented(notes.meta),
             origin:
               index === 0
                 ? "imported"

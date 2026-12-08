@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { IncomingMessage } from "node:http";
+import { inspectLora } from "./lora-import.js";
 export type AssetKind = "source" | "control" | "mask" | "lora";
 export interface InputAsset {
   id: string;
@@ -204,6 +205,9 @@ export async function importAsset(
     }
     if (kind === "lora") {
       await validateLora(source, bytes);
+      // 能确定是别的底模（旧版 Qwen-Image、Flux、SD）就不入库，免得出图时才报错。
+      const compatibility = await inspectLora(source);
+      if (compatibility.errors.length) throw Error(compatibility.errors.join("；"));
       const id = hash.digest("hex"),
         folder = await managedDirectory(dir, "loras"),
         path = join(folder, id + ".safetensors");
@@ -214,7 +218,13 @@ export async function importAsset(
         if (!(await lstat(path)).isFile()) throw Error("LoRA 资源路径无效");
       }
       const asset: InputAsset = { id, kind: "lora", name, bytes, path };
-      await writeFile(join(folder, id + ".json"), JSON.stringify(asset), {
+      // 重复导入同一文件时保留已写的说明字段（用途、触发词、权重…），只刷新导入记录。
+      let previous: Record<string, unknown> = {};
+      try {
+        previous = JSON.parse(await readFile(join(folder, id + ".json"), "utf8"));
+      } catch {}
+      const display = typeof previous.name === "string" && previous.name ? { name: previous.name } : {};
+      await writeFile(join(folder, id + ".json"), JSON.stringify({ ...previous, ...asset, ...display }), {
         mode: 0o600,
       });
       return asset;

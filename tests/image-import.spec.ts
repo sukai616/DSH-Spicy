@@ -144,9 +144,11 @@ test("lora import stores the weight in the managed library and rejects image-onl
       expect.arrayContaining([`${asset.id}.safetensors`, `${asset.id}.json`]),
     );
 
-    // LoRA 是权重，不能从 URL 或对话附件导入。
+    // LoRA 网址只接受模型站，对话附件不接受。
     await expect(importImage({ kind: "lora", url: "https://example.com/a.safetensors" }, options))
-      .rejects.toThrow("只能从本机文件导入");
+      .rejects.toThrow("Hugging Face");
+    await expect(importImage({ kind: "lora", attachment: { attachmentId: "x" } as any }, options))
+      .rejects.toThrow("对话附件");
     // 非 safetensors 扩展名会被 importAsset 挡下。
     const bad = join(dir, "notes.txt");
     await writeFile(bad, "nope");

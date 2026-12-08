@@ -22,7 +22,11 @@ export function ResourcePicker({
   // 同时列出控制图和蒙版，选中后类型对不上。
   const items = resources.filter(
     (r) =>
-      r.kind === kind && r.name.toLowerCase().includes(query.toLowerCase()),
+      r.kind === kind &&
+      [r.name, r.meta?.description ?? "", ...(r.meta?.use_cases ?? [])]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.toLowerCase()),
   );
   const origin = {
     imported: "已导入",
@@ -41,7 +45,7 @@ export function ResourcePicker({
         <>
           <input
             aria-label={`搜索${label}`}
-            placeholder="搜索文件名称"
+            placeholder={kind === "lora" ? "搜索名称或用途" : "搜索文件名称"}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -57,8 +61,15 @@ export function ResourcePicker({
                 {r.kind !== "lora" && (
                   <img src={imageURL(r.id)} alt="" loading="lazy" />
                 )}
-                <span>
+                <span title={r.meta?.notes ?? ""}>
                   <strong>{r.name}</strong>
+                  {r.kind === "lora" && (
+                    <small>
+                      {r.meta?.description ?? "暂无用途说明"}
+                      {r.meta?.default_scale !== undefined ? ` · 推荐 ${r.meta.default_scale}` : ""}
+                      {r.meta?.trigger_words?.length ? ` · 触发词 ${r.meta.trigger_words.join(" / ")}` : ""}
+                    </small>
+                  )}
                   <small>
                     {origin[r.origin]} · {(r.bytes / 1024 / 1024).toFixed(1)} MB
                   </small>

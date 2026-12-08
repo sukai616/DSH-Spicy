@@ -4,11 +4,15 @@ import { basename } from "node:path";
 import type { Worker } from "./worker.js";
 import { resolveConfig } from "./resolved-config.js";
 import { listResources } from "./resources.js";
+import { resolveCombos } from "./lora-combos.js";
 import { readPresets, loadPreset, mutatePresets, exportPresets } from "./presets.js";
 import { readJob } from "./storage.js";
 import { draftDefaults, generationPayload, reuseDraft, type CreationDraft } from "./client/creation-draft.js";
 import { generationParameters } from "./generation-parameters.js";
 import { importImage } from "./image-import.js";
+import { documented, LORA_NOTES_PARAMETER, parseLoraMeta, writeLoraNotes } from "./lora-meta.js";
+import { inspectLora } from "./lora-import.js";
+import { requireGate } from "./confirm-gate.js";
 import { inspectImage } from "./inspect-image.js";
 import type { ImageAttachmentRef } from "@deepseek-ai/dsh-attachment";
 
@@ -97,10 +101,12 @@ export function registerWorkspaceTools(ctx: Context, worker: Worker) {
   ctx.tools.register(defineTool({
     name: "qwen_image_import",
     description: "Import a reference image, control image, mask or LoRA weight into the Qwen Image resource library without generating or starting the model/SSH. Use kind=lora with a local .safetensors path to add a LoRA the user supplied; it lands in the managed lora library and qwen_image_resources lists it immediately, so never guess a LoRA name or copy the file by hand. Accepts exactly one public HTTP(S) image URL, absolute local file path, or real conversation image attachment reference. For web-reference img2img, first use available search/browser tools to find a suitable image and its direct image URL, then import it here; do not ask the user to open the gallery or run a downloader script. Returns the real 32-character id, dimensions and parameter name for qwen_generate_image and presets. PNG/JPEG/WebP up to 64MiB; rejects HTML pages, private-network URLs and unsupported files. Original files are unchanged; imported inputs are resources, not generated gallery works. Remote Qwen automatically synchronizes selected resources on generation.",
-    timeoutMs: 90000,
+    timeoutMs: 1800000,
     parameters: {
-      kind: { type: "string", description: "source (default) for img2img/inpaint source; control for an actual structure/pose/edge image; mask for a white-redraw/black-keep mask; lora for a .safetensors weight (local path only, up to 2GB). Import does not extract edges, pose or create a mask." },
-      url: { type: "string", description: "Public direct HTTP/HTTPS image URL, not a search-result page. Mutually exclusive with path and attachment. No login/cookies required; private/Tailscale URLs are rejected." },
+      kind: { type: "string", description: "source (default) for img2img/inpaint source; control for an actual structure/pose/edge image; mask for a white-redraw/black-keep mask; lora for a Qwen-Image-2.1 .safetensors weight (local path, or a model-site file url; up to 2GB). Import does not extract edges, pose or create a mask." },
+      url: { type: "string", description: "Images: public direct HTTP/HTTPS image URL, not a search-result page. kind=lora: the .safetensors file URL on Hugging Face (or hf-mirror.com), Civitai (model version URL) or ModelScope, found by web search and read from the model card; a download asks the user first and may take minutes. Older Qwen-Image (2509/2512/Edit), Flux and SD LoRAs are rejected. Mutually exclusive with path and attachment. No login/cookies; private/Tailscale URLs are rejected." },
+      notes: { ...LORA_NOTES_PARAMETER, description: "kind=lora only: " + LORA_NOTES_PARAMETER.description },
+      source_page: { type: "string", description: "kind=lora only: model card page URL, stored in the notes for later reference." },
       path: { type: "string", description: "Existing absolute or ~/ path on the DSH host (Mac), obtained from user context or actual file tools. For kind=lora this must be the .safetensors file. Not a Windows server path; never guess. Mutually exclusive with url and attachment." },
       name: { type: "string", description: "Optional recognizable resource name, e.g. mountain-reference.jpg." },
       attachment: {
@@ -120,13 +126,27 @@ export function registerWorkspaceTools(ctx: Context, worker: Worker) {
       },
     }, output,
     async execute(args, exec) {
+      await requireGate(worker, "qwen_image_import", args as Record<string, any>, String(exec.callId));
       const config = resolveConfig(worker.transportConfig());
-      const { attachment, ...input } = args;
+      const { attachment, notes, source_page, ...input } = args;
       const asset = await (worker.withActivity ? worker.withActivity.bind(worker) : async (fn: () => Promise<any>) => fn())(() => importImage({ ...input, ...(attachment ? { attachment: attachment as ImageAttachmentRef } : {}) }, {
         directory: config.localMfluxDirectory, python: config.pythonPath, signal: exec.signal,
         readAttachment: (ref, signal) => ctx.attachments.readImage(ref, signal),
       }));
       const parameter = asset.kind === "control" ? "controlnet_image_id" : asset.kind === "mask" ? "mask_image_id" : asset.kind === "lora" ? "lora_paths" : "source_image_id";
+      if (asset.kind === "lora" && asset.path) {
+        // 说明 = 模型卡写明的内容 + 文件头里的触发词；之后推荐与方案检查都读它。
+        const info = await inspectLora(asset.path);
+        const meta = parseLoraMeta(notes ?? {});
+        if (!meta.trigger_words?.length && info.trigger_words.length) meta.trigger_words = info.trigger_words;
+        const extra: Record<string, string> = {};
+        if (typeof input.url === "string") extra.source_url = input.url.slice(0, 500);
+        if (typeof source_page === "string" && source_page) extra.source_page = source_page.slice(0, 500);
+        const written = await writeLoraNotes(asset.path, meta, extra);
+        return { result: JSON.stringify({ ...asset, parameter, settings: { lora_paths: [asset.path] },
+          documented: documented(written.meta), meta: written.meta, compatibility_warnings: info.warnings, file_metadata: info.metadata,
+          note: "LoRA 已入库，尚未生图。用 path 放进方案（qwen_image_plan propose）或按用户已确认的意思生成；权重先用说明里的推荐值，没有就从 0.6–0.8 起小图试。" + (documented(written.meta) ? "" : "还没有用途说明：读完模型卡后用 qwen_image_plan(action=\"lora_notes\") 补上。") }) };
+      }
       return { result: JSON.stringify({ ...asset, parameter, settings: { [parameter]: asset.id },
         note: "已导入资源库，尚未生图，也不覆盖面板草稿。用户要求生成时，把此 ID 与完整目标 prompt 交给 qwen_generate_image；不要把 URL、文件路径或附件哈希当图库 ID。" }) };
     },
@@ -165,7 +185,7 @@ export function registerWorkspaceTools(ctx: Context, worker: Worker) {
   }));
   ctx.tools.register(defineTool({
     name: "qwen_image_resources",
-    description: "List existing Qwen Image LoRAs and image inputs for advanced settings or presets. Read-only, no model startup, no generated image. Returns reference_edit.supported for the current local/remote backend; local probing checks MFLUX and vision checkpoint files without loading weights. Returns real resource ids/LoRA paths, names and sources; never invent them or search with shell. Image inputs can be used as source/control/mask according to their actual contents. Query by name; private image pixels and prompts are not returned.",
+    description: "List existing Qwen Image LoRAs and image inputs for advanced settings or presets. Read-only, no model startup, no generated image. Returns reference_edit.supported for the current local/remote backend; local probing checks MFLUX and vision checkpoint files without loading weights. Returns real resource ids/LoRA paths, names and sources, each LoRA's sidecar notes (meta: description, use_cases, trigger_words, default_scale, scale_range, modes, exclusive, conflicts; documented=false when it has none) and lora_combos, the panel's built-in combinations resolved to real paths; never invent them or search with shell. Image inputs can be used as source/control/mask according to their actual contents. Query by name; private image pixels and prompts are not returned.",
     parameters: {
       kind: { type: "string", description: "all (default), lora, or image. image includes imported source/control/mask and gallery images." },
       query: { type: "string", description: "Optional filename substring; use it to narrow a long list." },
@@ -175,7 +195,7 @@ export function registerWorkspaceTools(ctx: Context, worker: Worker) {
       if (!["all", "lora", "image"].includes(kind) || !Number.isInteger(limit) || limit < 1 || limit > 100) throw Error("无效的资源筛选条件");
       const catalog = await listResources(resolveConfig(worker.transportConfig()));
       const items = catalog.items.filter(r => (kind === "all" || (kind === "lora" ? r.kind === "lora" : r.kind !== "lora")) && r.name.toLowerCase().includes(query.toLowerCase()));
-      return { result: JSON.stringify({ items: items.slice(0, limit), total: items.length, truncated: items.length > limit, warnings: catalog.warnings, mode: worker.mode(), reference_edit: await worker.referenceEditing(), remote_capabilities: worker.mode() === "remote" ? await worker.capabilities() : null }) };
+      return { result: JSON.stringify({ items: items.slice(0, limit), total: items.length, truncated: items.length > limit, warnings: catalog.warnings, ...(kind !== "image" ? { lora_combos: resolveCombos(catalog.items) } : {}), mode: worker.mode(), reference_edit: await worker.referenceEditing(), remote_capabilities: worker.mode() === "remote" ? await worker.capabilities() : null }) };
     },
   }));
   const { prompt: _, ...settings } = generationParameters;

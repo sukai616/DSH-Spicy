@@ -16,7 +16,7 @@ export async function request<T>(path: string, data?: unknown): Promise<T> {
         ? { cache: "no-store", signal: AbortSignal.timeout(5000) }
         : {
             method: "POST",
-            signal: AbortSignal.timeout(["presets", "updates", "cast"].includes(path) ? 240000 : 15000),
+            signal: AbortSignal.timeout(["presets", "updates", "cast", "plan"].includes(path) ? 240000 : 15000),
             headers: { "content-type": "application/json" },
             body: JSON.stringify(data),
           },

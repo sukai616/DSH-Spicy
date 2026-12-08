@@ -8,6 +8,7 @@ import { BlockList, isIP } from "node:net";
 import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { importAsset, type InputAsset } from "./assets.js";
+import { dispositionName, normalizeLoraURL } from "./lora-import.js";
 
 const limit = 64 * 1024 * 1024;
 const blocked4 = new BlockList(), blocked6 = new BlockList(), global6 = new BlockList();
@@ -82,6 +83,69 @@ export async function openPublicImage(input: string, signal: AbortSignal): Promi
   throw Error("图片重定向过多");
 }
 
+const LORA_LIMIT = 2 * 1024 ** 3;
+/**
+ * LoRA 网址下载：首个地址必须是模型站（normalizeLoraURL 已校验），之后的跳转（CDN）
+ * 只要求 https + 公网地址；同样按 hop 钉住 DNS，不带 cookie 或鉴权头。
+ */
+export async function openPublicLora(input: string, signal: AbortSignal): Promise<{ response: IncomingMessage; name: string }> {
+  const first = normalizeLoraURL(input);
+  let url = first.url;
+  for (let hop = 0; hop <= 8; hop++) {
+    signal.throwIfAborted();
+    if (url.protocol !== "https:" || url.username || url.password) throw Error("LoRA 下载只跟随不带用户名密码的 https 跳转");
+    const host = url.hostname.replace(/^\[|\]$/g, "");
+    const addresses = await imageAddresses(host, signal);
+    signal.throwIfAborted();
+    if (!addresses.length || addresses.some(({ address }) => !isPublicImageAddress(address)))
+      throw Error("LoRA 下载只访问公网地址，不能访问本机、内网或 Tailscale 地址");
+    const selected = addresses.find(a => a.family === 4) ?? addresses[0]!;
+    const response = await new Promise<IncomingMessage>((accept, reject) => {
+      const request = httpsRequest(url, {
+        agent: false, signal,
+        headers: { Accept: "*/*", "User-Agent": "DSH-Qwen-Studio lora-import" },
+        lookup: (_hostname, options, callback) => {
+          if (options.all) callback(null, [{ address: selected.address, family: selected.family }]);
+          else callback(null, selected.address, selected.family);
+        },
+      }, accept);
+      request.on("error", (error) => reject(Error(`LoRA 下载连接失败（${error.message}）；网络访问不了模型站时，请在浏览器下载后用 path 导入`)));
+      request.end();
+    });
+    const status = response.statusCode ?? 0;
+    if ([301, 302, 303, 307, 308].includes(status)) {
+      response.destroy();
+      if (!response.headers.location || hop === 8) throw Error("LoRA 下载重定向过多或缺少目标地址");
+      url = new URL(response.headers.location, url);
+      continue;
+    }
+    if (status === 401 || status === 403) {
+      response.destroy();
+      throw Error("这个模型需要登录或授权才能下载（部分 Civitai/Hugging Face 模型如此）；请在浏览器下载后，用 path 导入本机文件");
+    }
+    if (status !== 200) {
+      response.destroy();
+      throw Error(`LoRA 下载失败（HTTP ${status}）；请确认是具体 .safetensors 文件的地址`);
+    }
+    const type = (response.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase();
+    if (type.startsWith("text/") || type === "application/json") {
+      response.destroy();
+      throw Error("网址返回的是网页或接口数据，不是模型文件；请从模型页的文件列表取 .safetensors 文件地址");
+    }
+    if (Number(response.headers["content-length"] ?? 0) > LORA_LIMIT) {
+      response.destroy(); throw Error("LoRA 文件不能超过2GB");
+    }
+    let name = dispositionName(response.headers["content-disposition"]) || first.name;
+    if (!name) try { name = basename(decodeURIComponent(url.pathname)); } catch {}
+    if (/\.(?:ckpt|pt|pth|bin|pickle)$/i.test(name)) {
+      response.destroy(); throw Error("只接受 .safetensors 格式的 LoRA，不接受 ckpt/pt/bin（可能含可执行代码）");
+    }
+    if (!/\.safetensors$/i.test(name)) name = (name || "lora") + ".safetensors";
+    return { response, name };
+  }
+  throw Error("LoRA 下载重定向过多");
+}
+
 export interface ImageImportArgs {
   kind?: string;
   name?: string;
@@ -105,14 +169,16 @@ export async function importImage(args: ImageImportArgs, options: ImportOptions)
   if (!["source", "control", "mask", "lora"].includes(kind)) throw Error("资源类型必须为 source、control、mask 或 lora");
   if ([args.url, args.path, args.attachment].filter(value => value !== undefined).length !== 1)
     throw Error("必须且只能提供 url、path、attachment 其中一项");
-  // LoRA 是模型权重，只能来自本机文件：URL 与对话附件都只承载图片，拒掉以免误用。
-  if (kind === "lora" && (args.url !== undefined || args.attachment !== undefined))
-    throw Error("LoRA 只能从本机文件导入（用 path）；url 与 attachment 仅用于图片");
-  const signal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000);
+  // LoRA 是模型权重：对话附件只承载图片；网址只接受模型站的 .safetensors 文件（见 openPublicLora）。
+  if (kind === "lora" && args.attachment !== undefined)
+    throw Error("LoRA 不能从对话附件导入；用本机 path，或模型站的文件 url");
+  // 大 LoRA 下载可能要几分钟，单独放宽到 30 分钟；其余导入仍是 60 秒。
+  const timeout = AbortSignal.timeout(kind === "lora" && args.url !== undefined ? 30 * 60 * 1000 : 60000);
+  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
   signal.throwIfAborted();
   const save = (name: string, data: AsyncIterable<Uint8Array>) => importAsset(options.directory, options.python, kind, args.name || name, data, signal);
   if (args.url !== undefined) {
-    const { response, name } = await openPublicImage(args.url, signal);
+    const { response, name } = await (kind === "lora" ? openPublicLora : openPublicImage)(args.url, signal);
     try { return await save(name, response); } finally { response.destroy(); }
   }
   if (args.path !== undefined) {
