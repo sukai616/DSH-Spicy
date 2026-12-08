@@ -78,6 +78,26 @@ function readDraft(): Draft {
     return defaults;
   }
 }
+/**
+ * 面板草稿镜像到插件后端（state/panel-draft.json）：Agent 用它读「面板当前设置」，
+ * 也通过它把方案送回面板。浏览器里的 localStorage 仍是面板自己的副本。
+ */
+let draftTimer: ReturnType<typeof setTimeout> | undefined;
+function pushDraft(value: Draft, immediately = false) {
+  if (draftTimer) clearTimeout(draftTimer);
+  const send = () => {
+    const { missingResources: _, ...draft } = value;
+    void request("panel-draft", { draft }).catch(() => {});
+  };
+  if (immediately) send();
+  else draftTimer = setTimeout(send, 800);
+}
+interface PanelDraftState {
+  revision: number;
+  from?: "panel" | "agent";
+  draft: Draft | null;
+  pending_plan?: { id: string; option: number; label: string };
+}
 let submitting: Promise<unknown> | undefined;
 function dispatch(payload: unknown) {
   if (!submitting)
@@ -233,8 +253,57 @@ export function Studio() {
         delete missingResources.sourceExtra;
       const value = { ...old, missingResources, ...patch };
       localStorage.setItem(DRAFT, JSON.stringify(value));
+      pushDraft(value);
       return value;
     });
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const [pendingPlan, setPendingPlan] = useState<NonNullable<PanelDraftState["pending_plan"]> | null>(null);
+  useEffect(() => {
+    let alive = true,
+      first = true;
+    const pull = () =>
+      request<PanelDraftState>("panel-draft")
+        .then((state) => {
+          if (!alive) return;
+          setPendingPlan(state.pending_plan ?? null);
+          if (state.from === "agent" && state.draft) {
+            // Agent 把方案送到面板：载入一次，随后以面板身份回写，避免重复载入。
+            const next: Draft = { ...defaults, ...state.draft, missingResources: {} };
+            localStorage.setItem(DRAFT, JSON.stringify(next));
+            setDraft(next);
+            pushDraft(next, true);
+            setNotice(`已载入 agent 的方案「${state.pending_plan?.label ?? ""}」，在高级设置里调整后确认`);
+            setAdvancedOpen(true);
+          } else if (first) pushDraft(draftRef.current, true);
+          first = false;
+        })
+        .catch(() => {});
+    void pull();
+    const timer = setInterval(pull, 4000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, []);
+  const confirmPendingPlan = async () => {
+    if (!pendingPlan) return;
+    const { missingResources: _, ...value } = draftRef.current;
+    await request("plan", {
+      action: "confirm",
+      from: "panel",
+      id: pendingPlan.id,
+      option: pendingPlan.option,
+      draft: value,
+    });
+    setPendingPlan(null);
+    setNotice(`已确认方案「${pendingPlan.label}」，回到对话让 agent 按它生成`);
+  };
+  const dismissPendingPlan = () => {
+    const { missingResources: _, ...value } = draftRef.current;
+    setPendingPlan(null);
+    void request("panel-draft", { draft: value, clear_pending: true }).catch(() => {});
+  };
   useEffect(() => {
     let alive = true;
     request<{ groups: Array<{ id: string; label: string; members: unknown[] }> }>("cast")
@@ -1063,6 +1132,9 @@ export function Studio() {
           remote={remote && !snapshot?.remoteAdvanced}
           ready={(snapshot?.apiVersion ?? 0) >= 6}
           close={closeAdvanced}
+          plan={pendingPlan}
+          confirmPlan={confirmPendingPlan}
+          dismissPlan={dismissPendingPlan}
         />
       )}
       {detail && (

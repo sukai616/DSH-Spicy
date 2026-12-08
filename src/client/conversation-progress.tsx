@@ -29,10 +29,17 @@ export function parseProgress(event: Event): Progress | undefined {
       typeof event.data.arguments === "string"
         ? JSON.parse(event.data.arguments)
         : event.data.arguments;
-    if (typeof args?.prompt !== "string" || !args.prompt.trim()) return;
+    // A confirmed-plan call has no prompt; the tool keys its receipt on the plan id.
+    const prompt =
+      typeof args?.prompt === "string" && args.prompt.trim()
+        ? args.prompt
+        : typeof args?.plan_id === "string" && /^[a-f0-9]{32}$/.test(args.plan_id)
+          ? `plan:${args.plan_id}`
+          : "";
+    if (!prompt) return;
     return {
       callId: event.data.callId,
-      prompt: args.prompt,
+      prompt,
       seq: event.seq,
       since: event.time ?? 0,
     };

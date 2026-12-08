@@ -17,6 +17,7 @@ import {
   resultDefinition,
   RESULT_KIND,
 } from "./conversation-result.js";
+import { ConversationPlan, planDefinition, PLAN_KIND } from "./conversation-plan.js";
 import { usePrivacyGallery, setPrivacyEnabled } from "./gallery-preferences.js";
 import { PathField } from "./path-field.js";
 import { request } from "./api.js";
@@ -62,6 +63,10 @@ export function apply(ctx: Context) {
       () => conversation.events.register(resultDefinition),
       "image result",
     );
+    owner.effect(
+      () => conversation.events.register(planDefinition),
+      "image plan",
+    );
     const reg = owner.slots.register.bind(owner.slots) as (
       options: object,
       component: unknown,
@@ -84,6 +89,16 @@ export function apply(ctx: Context) {
           inject: () => ({}),
         },
         ConversationImage,
+      ),
+    );
+    owner.slots.inject("conversation.chat.node", () =>
+      reg(
+        {
+          name: "conversation.chat.node",
+          key: PLAN_KIND,
+          inject: () => ({}),
+        },
+        ConversationPlan,
       ),
     );
   });

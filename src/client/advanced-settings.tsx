@@ -8,49 +8,10 @@ import { request } from "./api.js";
 import type { ResourceCatalog } from "../resources.js";
 import { imageURL } from "./api.js";
 import { draftDefaults, type CreationDraft } from "./creation-draft.js";
+import { LORA_STYLES, type LoraStyle } from "../lora-combos.js";
 
-/** 内置 LoRA 风格预设：entries 里的正则按文件名匹配资源库中的 LoRA。 */
-interface LoraStyle {
-  id: string;
-  label: string;
-  hint: string;
-  entries: { re: RegExp; scale: number }[];
-}
-export const LORA_STYLES: LoraStyle[] = [
-  {
-    id: "real",
-    label: "纪实真实",
-    hint: "毛孔雀斑最自然。再次点击可取消该组合。",
-    entries: [
-      { re: /turbo8/i, scale: 0.5 },
-      { re: /anything2real/i, scale: 0.3 },
-    ],
-  },
-  {
-    id: "commercial",
-    label: "商业锐利",
-    hint: "边缘锐利通透，适合产品、建筑、杂志硬照。再次点击可取消该组合。",
-    entries: [
-      { re: /turbo8/i, scale: 0.3 },
-      { re: /photo-aesthetics/i, scale: 0.5 },
-    ],
-  },
-  {
-    id: "clean",
-    label: "干净美颜",
-    hint: "皮肤干净无瑕，适合美妆护肤、网红精修。再次点击可取消该组合。",
-    entries: [
-      { re: /turbo8/i, scale: 0.5 },
-      { re: /casual-phone/i, scale: 0.5 },
-    ],
-  },
-  {
-    id: "none",
-    label: "清除 LoRA",
-    hint: "移除全部 LoRA。插画、二次元等风格不应叠加真实感 LoRA。",
-    entries: [],
-  },
-];
+/** 内置 LoRA 风格预设：定义移到 ../lora-combos.ts，面板和 Agent 共用同一份。 */
+export { LORA_STYLES };
 
 /** 预设是否已完整生效：entries 全部命中；清除预设等价于列表为空。 */
 export function styleActive(style: LoraStyle, loras: CreationDraft["loras"]): boolean {
@@ -110,6 +71,9 @@ export function AdvancedSettings({
   nativeEdit = false,
   ready,
   close,
+  plan = null,
+  confirmPlan,
+  dismissPlan,
 }: {
   draft: CreationDraft;
   update(value: Partial<CreationDraft>): void;
@@ -117,6 +81,10 @@ export function AdvancedSettings({
   nativeEdit?: boolean;
   ready: boolean;
   close(): void;
+  /** Agent plan loaded into this draft and waiting for the user's confirmation. */
+  plan?: { id: string; option: number; label: string } | null;
+  confirmPlan?(): Promise<void>;
+  dismissPlan?(): void;
 }) {
   const root = useRef<HTMLDivElement>(null),
     current = useRef(draft);
@@ -209,6 +177,18 @@ export function AdvancedSettings({
         <span className="q2-muted">自动保存到草稿</span>
       </header>
       <div className="q2-advanced-page q2-effects-page">
+        {plan && (
+          <div className="q2-plan-banner" role="status">
+            <span>
+              正在调整 agent 的方案「{plan.label}」。改好后点右下角「确认方案并完成」，agent 就会按这里的设置生成。
+            </span>
+            {dismissPlan && (
+              <button aria-label="不再按 agent 方案确认" onClick={dismissPlan}>
+                <X />
+              </button>
+            )}
+          </div>
+        )}
         {ready && (
           <PresetBar draft={draft} update={update} onError={setError} />
         )}
@@ -841,8 +821,16 @@ export function AdvancedSettings({
             恢复默认参数
           </button>
           <ParameterHelp name="恢复默认参数" text="加载默认预设；未设默认预设时使用内置参数。保留当前画面描述，不更改已提交的任务，也不删除文件。" />
-          <button className="q2-primary" onClick={close}>
-            完成设置
+          <button
+            className="q2-primary"
+            onClick={() => {
+              if (!plan || !confirmPlan) return close();
+              confirmPlan()
+                .then(close)
+                .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+            }}
+          >
+            {plan && confirmPlan ? "确认方案并完成" : "完成设置"}
           </button>
         </footer>
       </div>

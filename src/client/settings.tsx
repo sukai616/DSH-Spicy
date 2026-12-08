@@ -35,6 +35,7 @@ const rawDefaults: Config = {
   remoteApiKey: "",
   remoteSshHost: "",
   remoteSshPort: 19488,
+  agentConfirm: "advanced",
 };
 export function Settings({ scope }: { scope?: Scope }) {
   const privacy = usePrivacyGallery(),
@@ -200,6 +201,22 @@ export function Settings({ scope }: { scope?: Scope }) {
             <option value="remote">远程服务器</option>
           </select>
           {hint("connectionMode")}
+        </label>
+        <label>
+          <span className="q2-field-title">
+            Agent 生图前确认
+            <ParameterHelp name="Agent 生图前确认" text="控制对话里的 agent 出图前要不要先经你确认。用到高级设置时确认（默认）：方案里显式用到 LoRA、结构控制、局部重绘或非默认采样参数时（分组自带的 LoRA 不算），先弹出 DSH 确认框，或由你在方案卡片/高级设置里确认。每次都确认：所有 agent 生图都先确认。关闭：agent 直接出图。面板里自己点生成不受影响。" />
+          </span>
+          <select
+            aria-label="Agent 生图前确认"
+            value={value.agentConfirm ?? "advanced"}
+            onChange={(e) => change("agentConfirm", e.target.value)}
+          >
+            <option value="advanced">用到高级设置时确认</option>
+            <option value="always">每次都确认</option>
+            <option value="off">关闭，直接出图</option>
+          </select>
+          {hint("agentConfirm")}
         </label>
         <div>
           <div className="q2-field-title">
