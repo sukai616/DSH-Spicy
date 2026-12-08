@@ -85,6 +85,19 @@ a distinct crease where the seat meets the back of the thigh
 
 **胯位用空间参照，不用方位词**：`immediately below the waist` / `below the hip` 都会漂移（后者实测最差，最宽点掉到大腿中段）。用 `reaching full width at the hip bone about one hand's width below the waistline`，并配“匀速展开”`widens steadily and smoothly with no pinch or cinch at any point`。
 
+**「最宽点在哪」和「座部多长」是两个独立维度，只写前者会让座部纵向拉长**（同 seed 实测，数据见 workflow-routing 的失败模式表）。只写 `widest point sits high, right under the waistband`，模型会把最宽点抬到位、却把座部从腰头往下拉成一条长条，观感是「臀部很长 + 大腿显粗」。必须**同时给纵向长度**，用横向/纵向对偶或「无下垂」直接禁掉：
+
+```
+✅ Her seat is short and compact vertically, no long drop, just a round wide
+   curve right under the waistband
+✅ Her hips read as wide rather than tall: the curve is broad side to side and
+   short top to bottom, no elongation down the back of the thigh
+✅ short vertical seat depth, bottom line high
+❌ the widest point of her hips sits high   （只给位置，座部照样拉长）
+```
+
+三句实测均有效，`wide rather than tall` 的横向最舒展；同一提示词出 3 张里 3 张纵向都缩短。反面词 `very round full seat` 只给体积不给位置，和「只给位置不给长度」是同一类错误的两个方向，要一起避开。
+
 **视角**：侧面/斜侧 45–60° 才看得出翘；正后方只看得到宽度，**拍翘不要用正后方**。
 
 **必须 `full body in frame head to toe`**——裁到膝盖以上，所有纵向比例失效。

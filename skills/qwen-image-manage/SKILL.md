@@ -12,15 +12,17 @@ whenToUse: 用户要保存或加载预设、挑 LoRA 与蒙版、跑批量、查
 
 **参数只能来自插件里真实存在的选项**，不许编造：
 
-1. 先 `qwen_image_resources` 查真实 LoRA、资源 ID 与 `reference_edit.supported`；查不到的 LoRA 名字不许写进 `lora_paths`。
+1. 先 `qwen_image_resources` 查真实 LoRA、资源 ID 与 `reference_edit.supported`；查不到的 LoRA 名字不许写进 `lora_paths`。每个 LoRA 的 `meta` 是它旁边同名 `.json` 说明文件（用途、触发词、推荐权重、验证过的模式、互斥/冲突），`documented=false` 表示没有说明，只能按文件名推断用途，推荐时要告诉用户。
 2. 组合按「按意图选工作流」表照抄；表里没有的意图按「要不要锁身份」二分，不自创组合。
 3. 比例与尺寸从官方七档里选，本机 Turbo 的步数、guidance、负向词按「参数真值表」。
-4. 用户直接给了参考图 / LoRA / 蒙版文件：**先导入再选**（图片 `qwen_image_import(kind=source/control/mask)`；LoRA 用 `kind="lora"` 导入本机 `.safetensors`，≤2GB），拿到真实 ID/路径后再传参数。
+4. 用户直接给了参考图 / LoRA / 蒙版文件：**先导入再选**（图片 `qwen_image_import(kind=source/control/mask)`；LoRA 用 `kind="lora"` 导入本机 `.safetensors` 或模型站文件 `url`，≤2GB，只收 Qwen-Image-2.1 的），拿到真实 ID/路径后再传参数。
 5. 缺资源（LoRA 不在库里、后端不支持某模式）就明说缺什么，让用户提供或换方案，不要用别的参数凑一个看起来能跑的组合。
 
 | 要做的事 | 工具与操作 |
 | --- | --- |
-| 查 LoRA、已导入图、蒙版 | `qwen_image_resources(kind, query)`，不加载模型 |
+| 查 LoRA、已导入图、蒙版 | `qwen_image_resources(kind, query)`，不加载模型；`lora_combos` 是面板「纪实真实 / 商业锐利 / 干净美颜」解析到真实路径后的组合 |
+| 推荐 LoRA/高级设置并等用户确认 | `qwen_image_plan(action="propose")`，用户确认后 `qwen_generate_image(plan_id)`；规则见 `qwen-image` 的「方案与确认」 |
+| 按面板当前设置出图 / 把方案送进面板 | `qwen_image_plan(action="from_panel")` / `qwen_image_plan(action="to_panel", plan_id)` |
 | 看/取出预设 | `qwen_image_presets` 的 `list` 取 id 与 revision；`load` 检查 issues，取 settings 与用户要求合并 |
 | 保存预设 | 先 list，再 `save`（`from_job_id` 存完成图配置，或 `settings` 存新组合），都带 revision；覆盖已有预设要同时传真实 id，用户没要求覆盖就新建 |
 | 重命名 / 默认 / 删除 / 备份 | `rename` / `set_default` / `clear_default` / `delete` / `export` / `import`，仅执行用户要求的操作，写操作带 revision |
@@ -69,3 +71,6 @@ whenToUse: 用户要保存或加载预设、挑 LoRA 与蒙版、跑批量、查
 - **检索图库**：`qwen_image_gallery(...)` 按提示词、种子、收藏/归档、来源图或时间检索，只返回元数据与血缘字段，不返回图片或路径，也不改收藏。
 - 工具遵循 DSH 权限；不自动公开图片、切换服务或改变调用模型的行为规则。图片由工具的附件卡片显示，**不要把宿主返回的本机附件路径手写成 Markdown 图片链接**（含空格的路径尤其会坏）。视觉质量依据实际返回的图判断，不声称看见尚未生成的图。切换 LoRA 组合时后端会重新加载模型，Agent 不手动卸载服务或改运行文件。本机原生编辑与文生图是不同模型实例，切换时卸载前一个；从纯噪声完整采样，不启用缓存跳步、提示词改写或自动重试；后端加载参考图时按 `QWEN_EDIT_RESOLUTION`（默认 1536）像素面积预算兜底预处理（若原图过大或带干扰，提交前仍按 `qwen-image-refs` 裁切并 `max_side=1024` 预压到约 1MP 再导入）。
 
+## LoRA 说明文件
+
+说明是 `.safetensors` 旁的同名 `.json`（三个 LoRA 目录都读），格式见 [docs/LORA-METADATA.md](../../docs/LORA-METADATA.md)。补说明用 `qwen_image_plan(action="lora_notes")`，只写用户告诉你的或模型卡写明的内容，没把握的字段留空，不要凭文件名编用途或权重。说明只影响推荐和方案警告，不会自动替用户选 LoRA。

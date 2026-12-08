@@ -1,7 +1,7 @@
 ---
 name: qwen-image
-description: DSH 图像工作区，生图优先用 qwen_generate_image（本机 Apple Silicon MLX 默认是 Turbo 8 步权重），同步对话进度与图库；用 qwen_image_import 导入网址/本机文件/对话参考图，qwen_image_resources 查资源，qwen_image_presets 管整套预设，qwen_image_connection 切换本机/远程，qwen_image_cast 管固定角色分组，qwen_image_batch/jobs/cancel/gallery/export/score/reroll 管批量、队列与检索。原生参考编辑用 reference_mode=edit，多图用 source_image_ids。image_mode=turbo 只用于远程网关。不要用独立脚本代替这些工具出图。
-whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成海报、改成某风格、换背景、换装、指定姿势等）时加载并**直接出图**，参数只从插件真实资源与官方预设里选；也用于询问“该用哪条出图路线/这个插件怎么用”、导入参考图或 LoRA、局部重绘、保存或加载图像预设、切换本机/远程、批量提交、查队列/取消任务、检索图库、导出任务文件、查询资源或已有结果。只有用户明确只要提示词文字、只讨论方案、或只想检索已有图片时不生成。
+description: DSH 图像工作区，生图优先用 qwen_generate_image（本机 Apple Silicon MLX 默认是 Turbo 8 步权重），同步对话进度与图库；用 qwen_image_import 导入网址/本机文件/对话参考图，qwen_image_resources 查资源，qwen_image_plan 给出带 LoRA/结构控制/局部重绘的生图方案并等用户确认，qwen_image_presets 管整套预设，qwen_image_connection 切换本机/远程，qwen_image_cast 管固定角色分组，qwen_image_batch/jobs/cancel/gallery/export/score/reroll 管批量、队列与检索。原生参考编辑用 reference_mode=edit，多图用 source_image_ids。image_mode=turbo 只用于远程网关。不要用独立脚本代替这些工具出图。
+whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成海报、改成某风格、换背景、换装、指定姿势等）时加载并**直接出图**（纯文生图直接出；要用 LoRA、结构控制、局部重绘等高级设置时先用 qwen_image_plan 推荐方案、等用户确认），参数只从插件真实资源与官方预设里选；也用于询问“该用哪条出图路线/这个插件怎么用”、导入参考图或 LoRA、局部重绘、保存或加载图像预设、切换本机/远程、批量提交、查队列/取消任务、检索图库、导出任务文件、查询资源或已有结果。只有用户明确只要提示词文字、只讨论方案、或只想检索已有图片时不生成。
 ---
 
 # 图像：生成与任务恢复
@@ -97,7 +97,7 @@ whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成
 
 **一行就是一条完整配方，照做，不要再去全表里挑。** 命令骨架与验收见 [生图工作流路由](../../docs/recipes/workflow-routing-v1.md)。
 
-**前提**：下表 LoRA 是作者本机资源库的，**不随插件分发**。用前先 `qwen_image_resources` 确认存在；缺了就明说缺什么、让用户提供或换方案，不编造路径、不拿别的 LoRA 顶替。
+**前提**：下表 LoRA 是作者本机资源库的，**不随插件分发**。用前先 `qwen_image_resources`（或 `qwen_image_plan(action="resources")`，带每个 LoRA 的说明文件）确认存在；缺了就明说缺什么、让用户提供或换方案，不编造路径、不拿别的 LoRA 顶替。
 
 **主方案三件** = `mva@0.6 + vnccs@0.5 + consistency@0.5`。其中 `mva` 会把构图拉成全身；需要近景或半身（含漫画里的近景格）时去掉 `mva`，只留另外两件或不用 LoRA。
 
@@ -160,7 +160,27 @@ whenToUse: 用户表达任何生图意图（画一张、生成、配图、做成
 <!-- rule: manage-skill-pointer -->
 **这些是低频操作，细节在 `qwen-image-manage`**：预设保存/加载、LoRA 与蒙版资源选择、远程同步与进度、批量提交与队列、图库检索、客观评分。出图前仍要先用 `qwen_image_resources` 确认资源真实存在。
 
-**默认直接出图**：用户表达了生图意图（画/生成/来一张/配图/改成某风格/换背景等）就直接调用 `qwen_generate_image`，不要先反问参数、也不要用一段文字代替图片交付。**例外**：多格序列、成批或长耗时任务要先对齐范围，按对应技能（如 `qwen-image-comic`）先访谈或估时，不受“不要先反问”约束。只有这几种情况不生成：用户明确只想讨论方案或只要提示词文字；只想配置/保存预设；只是检索已有图片。
+## 方案与确认
+<!-- rule: plan-confirm -->
+用户要的是“说出想要的图 → 你按当前环境推荐 → 用户确认 → 出图”。插件设置「Agent 生图前确认」（`agentConfirm`，默认 `advanced`）决定哪些调用要用户点头。
+
+**推荐流程**：
+1. `qwen_image_plan(action="resources")`：一次拿到每个 LoRA 的说明（用途、触发词、推荐权重、验证过的模式、冲突）、内置组合和 `environment`（本机/远程、原生编辑是否可用、尺寸档、耗时、限制）。
+2. 先按下面意图表选路线；表里没有的需求，按 LoRA 说明的 `use_cases`/`description` 挑。
+3. **库里没有合适的 LoRA，或用户要的风格/效果库里明显做不到时**，用会话的网页搜索查 `Qwen-Image-2.1 LoRA <效果的英文关键词>`（Hugging Face、Civitai、ModelScope），打开模型卡确认：基底是 **Qwen-Image-2.1**（2509/2512/Edit 旧版、Flux、SDXL 都不兼容）、有 `.safetensors`、推荐权重和触发词。更好的就作为一套方案提出：在该选项的 `download` 里写 name、url（.safetensors 文件地址）、page、why，`lora_paths` 里先不放它；同时保留一套只用现有资源的方案。
+4. `qwen_image_plan(action="propose")` 给 1–3 套完整方案：推荐的放第一，LoRA 可选时附一套不用 LoRA 的对照；每套写 `label` 和一句 `reason`。提出后本轮自动结束，等用户选。
+5. 用户选了带 `download` 的方案：`qwen_image_import(kind="lora", url=…, source_page=…, notes={模型卡写明的用途、触发词、权重})`（宿主弹下载确认），再把返回的 `path` 和推荐权重加进这套方案的设置，直接调用 `qwen_generate_image`（宿主再弹一次确认）。下载失败（要登录、网络不通）就请用户在浏览器下载后给你本机路径。
+
+**直接出图**：意图表写「无 LoRA」且库里也没有明显更合适的资源（纯场景、物件、海报、只要脸像的 edit 单图）时，直接调用 `qwen_generate_image`，不要先反问参数，也不要用一段文字代替图片交付。设置为 `always` 时宿主会弹确认框，照常调用即可。
+
+**确认之后**：
+- 用户在方案卡片点「用这个方案」，或在高级设置点「确认方案并完成」：调用 `qwen_generate_image(plan_id=…)`（多选项时加 `option`），**不要再传其他参数**，也不要把设置手抄回来。
+- 用户用文字回复（“用 A”“B 但权重低一点”）：选定不改就 `qwen_generate_image(plan_id, option)`，宿主会弹一次确认框；要改就重新 `propose`。
+- 用户说「按面板设置出图」：`qwen_image_plan(action="from_panel")` 取面板设置，原样传给 `qwen_generate_image`；用户想在面板细调你的方案时用 `action="to_panel"`。
+- 你**不能自己确认方案**，也不要用 curl、脚本或直接 HTTP 请求去点确认；用户拒绝时 `action="cancel"`。用户说「直接出、不用问」时纯文生图照办，高级设置仍按设置项确认。
+- 方案检查报错就按错误修正后重新 propose，不要换参数凑一个能跑的组合；警告（没有说明、权重超出推荐范围、缺触发词、模式未验证）要修正，或在 reason 里如实告诉用户。查到的 LoRA 用途用 `action="lora_notes"` 写回说明，下次直接用。
+
+**例外**：多格序列、成批或长耗时任务要先对齐范围，按对应技能（如 `qwen-image-comic`）先访谈或估时，不受“不要先反问”约束；成批提交带高级设置时 `qwen_image_batch` 会整体弹一次确认。只有这几种情况不生成：用户明确只想讨论方案或只要提示词文字；只想配置/保存预设；只是检索已有图片。
 
 ## 一次创作
 

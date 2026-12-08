@@ -1,5 +1,14 @@
 # Changelog
 
+## 未发布
+
+- 新增 `qwen_image_plan`：Agent 生图前给出 1–3 套方案（LoRA 组合、结构控制、局部重绘、尺寸、采样），按真实资源、LoRA 说明和后端能力检查后显示为对话里的方案卡片，用户在卡片或高级设置里确认后再用 `qwen_generate_image(plan_id)` 出图。
+- 新增插件设置「Agent 生图前确认」（`agentConfirm`：`advanced` 默认 / `always` / `off`），通过 DSH 的审批钩子执行，Agent 无法自行确认；面板提交不受影响。
+- LoRA 说明文件：所有 LoRA 目录都读同名 `.json`（用途、触发词、推荐权重、验证模式、互斥/冲突），见 docs/LORA-METADATA.md；`qwen_image_resources` 返回 `meta` 与内置组合 `lora_combos`。
+- `qwen_image_import(kind="lora")` 支持 Hugging Face / hf-mirror / Civitai / ModelScope 的文件地址（下载前弹确认、最大 2GB、30 分钟），可带 `notes` 写入说明；导入时按层名拒绝旧版 Qwen-Image、Flux、SD 的 LoRA，重复导入保留已写的说明。
+- `qwen_image_plan` 新增 `lora_notes`，`resources` 附带运行环境（本机/远程、原生编辑、尺寸档、耗时、限制）；技能改为“查资源 → 必要时网页搜索更好的 LoRA → 提方案 → 确认 → 生成”。
+- 高级设置草稿镜像到 `state/panel-draft.json`：Agent 可读取面板当前设置（`from_panel`），也可把方案送进面板调整（`to_panel`），面板「确认方案并完成」即确认。
+
 ## 4.0.0 — 2026-12-03
 
 本版起是独立分叉 `dsh-qwen-mlx-studio`（上游为 `dsh-qwen-studio`，分叉点 3.1.3），与上游不共享版本线和更新源。逐项实测数据见 FORK.md。

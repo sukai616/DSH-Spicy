@@ -65,7 +65,7 @@
 
 ## 在会话里工作：优先使用官方注册工具
 
-启用后自动注册七个技能，无需复制技能目录：`qwen-image`（工具与参数的判断正本）、`qwen-image-refs`（读图、搜图、导入）、`qwen-image-cast`（固定角色分组）、`qwen-image-craft`（姿势/身形/ControlNet/评测）、`qwen-image-comic`（分格叙事/漫画序列）、`qwen-image-manage`（预设与资源选择、远程进度、批量队列、图库检索、评分）、`studio-model-setup`（安装部署）。除 `qwen-image` 外都是按需加载，核心规则仍在 `qwen-image`。`qwen-image-comic` 的核心多格路线已有本机 24GB 实测，未验证项（如自动排版）在技能里已逐条标注，按技能标注执行即可；需要补实测时见仓库中的维护者手册（不随包分发）。工作流的完整参数说明见 [skills/qwen-image/SKILL.md](skills/qwen-image/SKILL.md)。共注册 16 个工具，分组与边界见 [docs/TOOLS.md](docs/TOOLS.md)；下面是出图最常用的六个：
+启用后自动注册七个技能，无需复制技能目录：`qwen-image`（工具与参数的判断正本）、`qwen-image-refs`（读图、搜图、导入）、`qwen-image-cast`（固定角色分组）、`qwen-image-craft`（姿势/身形/ControlNet/评测）、`qwen-image-comic`（分格叙事/漫画序列）、`qwen-image-manage`（预设与资源选择、远程进度、批量队列、图库检索、评分）、`studio-model-setup`（安装部署）。除 `qwen-image` 外都是按需加载，核心规则仍在 `qwen-image`。`qwen-image-comic` 的核心多格路线已有本机 24GB 实测，未验证项（如自动排版）在技能里已逐条标注，按技能标注执行即可；需要补实测时见仓库中的维护者手册（不随包分发）。工作流的完整参数说明见 [skills/qwen-image/SKILL.md](skills/qwen-image/SKILL.md)。共注册 17 个工具，分组与边界见 [docs/TOOLS.md](docs/TOOLS.md)；下面是出图最常用的六个：
 
 1. `qwen_image_connection`：读取运行位置和空闲时间；用户要求时实时切换。生成中不切换，不擅自跨后端重试。
 2. `qwen_image_resources`：查询真实 LoRA、输入图片和 `reference_edit.supported`。不要猜路径/资源 ID。
@@ -74,7 +74,9 @@
 5. `qwen_generate_image`：明确要求生图时提交；本机/远程、面板/会话走同一持久任务队列。返回真实 ID 和图片附件。
 6. `qwen_image_status`：超时或切页后按 ID 查询原任务，不重复提交，不绕去执行独立推理脚本。
 
-其余工具：`qwen_image_batch`、`qwen_image_jobs`、`qwen_image_cancel`、`qwen_image_gallery`、`qwen_image_import_many`、`qwen_image_export`、`qwen_image_score`、`qwen_image_reroll`、`qwen_image_cast`（固定角色分组）。
+带 LoRA、结构控制、局部重绘等高级设置时，先用 `qwen_image_plan` 推荐方案、等用户在方案卡片或高级设置里确认，再用 `qwen_generate_image(plan_id)` 出图（见 [qwen-image](skills/qwen-image/SKILL.md)「方案与确认」）。
+
+其余工具：`qwen_image_plan`、`qwen_image_batch`、`qwen_image_jobs`、`qwen_image_cancel`、`qwen_image_gallery`、`qwen_image_import_many`、`qwen_image_export`、`qwen_image_score`、`qwen_image_reroll`、`qwen_image_cast`（固定角色分组）。
 
 参数规则（本机 Turbo）：默认尺寸 3:4 中档 896×1216；步数 8；guidance 只能是 1；**不接受负向词**，请求会在提交时被拒绝，要避免的元素改写成正面描述；不传 `image_mode`（它只用于远程网关）。远程质量档才可使用负向词与大于 1 的 guidance，此时只传负向词会把 guidance 自动抬到 2.5。
 

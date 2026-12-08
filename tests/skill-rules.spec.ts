@@ -40,6 +40,8 @@ const rules: Record<string, { skill: string; tokens: string[] }> = {
   "prompt-no-quality-magic": { skill: "qwen-image", tokens: ["masterpiece", "8k", "干扰"] },
   "prompt-positive-phrasing": { skill: "qwen-image", tokens: ["plain unmarked white wall", "肯定式", "负向词"] },
   "prompt-one-change-per-image": { skill: "qwen-image", tokens: ["只改一个变量", "固定块", "三段式"] },
+  // 高级设置先出方案、由用户确认；agent 不能自己确认
+  "plan-confirm": { skill: "qwen-image", tokens: ["qwen_image_plan", "plan_id", "不能自己确认方案", "agentConfirm", "from_panel"] },
 };
 
 /** 分格叙事的硬规则：标记在 comic 技能里，核心技能只保留一句指向。 */
