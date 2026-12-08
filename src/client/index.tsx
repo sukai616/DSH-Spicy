@@ -96,7 +96,18 @@ export function apply(ctx: Context) {
         {
           name: "conversation.chat.node",
           key: PLAN_KIND,
-          inject: () => ({}),
+          // 卡片确认后代用户发一句「开始」，让 agent 自动接着用 plan_id 生成。
+          inject: (sessionId: string) => ({
+            sessionId,
+            send: (text: string) => {
+              const sessions = owner.get("sessions") as
+                | { scope(id: string): { conversation?: { send(text: string): Promise<void> } } }
+                | undefined;
+              const conv = sessions?.scope(sessionId)?.conversation;
+              if (!conv) return Promise.reject(new Error("会话服务不可用"));
+              return conv.send(text);
+            },
+          }),
         },
         ConversationPlan,
       ),

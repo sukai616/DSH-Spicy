@@ -67,7 +67,13 @@ export const planDefinition = {
   },
 };
 
-export function ConversationPlan({ node }: { node: { data: PlanRef } }) {
+export function ConversationPlan({
+  node,
+  send,
+}: {
+  node: { data: PlanRef };
+  send?: (text: string) => Promise<void>;
+}) {
   const { planId, title } = node.data;
   const [plan, setPlan] = useState<PlanView>(),
     [error, setError] = useState(""),
@@ -94,6 +100,15 @@ export function ConversationPlan({ node }: { node: { data: PlanRef } }) {
       if ("options" in value) setPlan(value);
       else await load();
       setNotice(done);
+      if (data.action === "confirm" && send) {
+        const label = (value as PlanView).options?.find((o) => o.option === data.option)?.label ?? "";
+        try {
+          await send(`开始，按已确认的方案「${label}」生成（plan_id=${planId}）`);
+          setNotice(`已确认「${label}」，已自动通知 agent 继续。`);
+        } catch {
+          // 宿主不支持代发时保留原提示：用户手动回复「开始」。
+        }
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
