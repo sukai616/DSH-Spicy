@@ -253,3 +253,12 @@ test("the panel draft mirror keeps an agent plan pending until the user settles 
     await rm(f.dir, { recursive: true, force: true });
   }
 });
+
+test("local check warns about non-8 steps and small encoder in forced-full modes", () => {
+  const steps = { prompt: "x", steps: 20 };
+  expect(analyzeGeneration(steps, steps, env([])).warnings.join("\n")).toContain("固定 8 步");
+  const edit = { prompt: "x", source_image_id: "s".repeat(32), reference_mode: "edit", text_encoder: "small" };
+  expect(analyzeGeneration(edit, edit, env([])).warnings.join("\n")).toContain("small 不生效");
+  const plain = { prompt: "x", text_encoder: "small" };
+  expect(analyzeGeneration(plain, plain, env([])).warnings.join("\n")).not.toContain("small 不生效");
+});

@@ -92,6 +92,9 @@ export function analyzeGeneration(
     if (a.image_mode) errors.push("本机后端不接受 image_mode（本机已是 Turbo）");
     if (a.negative_prompt?.trim()) errors.push("本机 Turbo 不支持负向提示词，请改写成正面描述");
     if (a.guidance !== undefined && a.guidance !== 1) errors.push("本机 Turbo 的 CFG 只能是 1");
+    if (steps !== 8) warnings.push(`本机 Turbo 固定 8 步，${steps} 步只会放大量化噪声`);
+    if (a.text_encoder === "small" && mode !== "txt2img" && mode !== "variation")
+      warnings.push(`${MODE_LABEL[mode]}在服务端强制使用 full 文本编码器，small 不生效`);
   } else if (env.plainRemote) {
     if (mode !== "txt2img" || a.lora_paths?.length)
       errors.push("当前远程接口只支持基础文生图，不支持参考图、LoRA、结构控制或局部重绘");

@@ -15,6 +15,7 @@ import {
   loadCastCatalog,
   mutateCastBook,
   orderedMembers,
+  readCastBook,
   resolveCast,
   slug,
   type CastGroup,
@@ -468,6 +469,5 @@ export function registerCastTool(ctx: Context, worker: Worker) {
 }
 
 async function revisionOf(dir: string) {
-  const { readCastBook } = await import("./cast.js");
   return (await readCastBook(dir)).revision;
 }

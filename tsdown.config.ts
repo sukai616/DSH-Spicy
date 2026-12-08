@@ -16,7 +16,7 @@ const host: UserConfig = {
   format: ["esm"],
   platform: "node",
   // Resolve host services from DSH instead of bundling another host runtime.
-  external: [/^@deepseek-ai\//],
+  deps: { neverBundle: [/^@deepseek-ai\//] },
   target: "es2024",
   fixedExtension: false,
   dts: false,
@@ -33,9 +33,10 @@ const client: UserConfig = {
   dts: false,
   sourcemap: true,
   clean: false,
-  external: CLIENT_EXTERNALS,
-  noExternal: (id: string) =>
-    CLIENT_EXTERNALS.includes(id) ? undefined : true,
+  deps: {
+    neverBundle: CLIENT_EXTERNALS,
+    alwaysBundle: (id: string) => (CLIENT_EXTERNALS.includes(id) ? undefined : true),
+  },
   // The host webview has no `process` global; CJS deps (e.g. zustand via the
   // client runtime) read NODE_ENV at runtime, so bake it in at build time.
   define: {
