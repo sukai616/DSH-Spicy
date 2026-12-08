@@ -95,6 +95,8 @@ export function analyzeGeneration(
     if (steps !== 8) warnings.push(`本机 Turbo 固定 8 步，${steps} 步只会放大量化噪声`);
     if (a.text_encoder === "small" && mode !== "txt2img" && mode !== "variation")
       warnings.push(`${MODE_LABEL[mode]}在服务端强制使用 full 文本编码器，small 不生效`);
+    else if (a.text_encoder === "small" && /[\u3400-\u9fff]/.test(a.prompt ?? ""))
+      warnings.push("小文本编码器仅英文可靠，中文提示词与画面里的中文、数字会渲染错，建议改用 full");
   } else if (env.plainRemote) {
     if (mode !== "txt2img" || a.lora_paths?.length)
       errors.push("当前远程接口只支持基础文生图，不支持参考图、LoRA、结构控制或局部重绘");

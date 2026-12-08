@@ -261,4 +261,9 @@ test("local check warns about non-8 steps and small encoder in forced-full modes
   expect(analyzeGeneration(edit, edit, env([])).warnings.join("\n")).toContain("small 不生效");
   const plain = { prompt: "x", text_encoder: "small" };
   expect(analyzeGeneration(plain, plain, env([])).warnings.join("\n")).not.toContain("small 不生效");
+  expect(analyzeGeneration(plain, plain, env([])).warnings.join("\n")).not.toContain("仅英文可靠");
+  const zh = { prompt: "红色灯笼，写着 2026", text_encoder: "small" };
+  expect(analyzeGeneration(zh, zh, env([])).warnings.join("\n")).toContain("仅英文可靠");
+  const zhFull = { prompt: "红色灯笼" };
+  expect(analyzeGeneration(zhFull, zhFull, env([])).warnings.join("\n")).not.toContain("仅英文可靠");
 });
